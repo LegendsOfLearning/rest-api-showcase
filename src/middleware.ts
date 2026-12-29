@@ -8,6 +8,10 @@ export function middleware(request: NextRequest) {
     request.nextUrl.pathname === '/api/demo/fluency' ||
     request.nextUrl.pathname === '/docs/diagrams/partner-assignment-flow.svg' ||
     request.nextUrl.pathname === '/docs/diagrams/fluency-family.svg' ||
+    request.nextUrl.pathname === '/partner-api-node/v1/index.mjs' ||
+    request.nextUrl.pathname === '/partner-api-node/v1/index.d.mts' ||
+    request.nextUrl.pathname === '/partner-sdk/v1/index.mjs' ||
+    request.nextUrl.pathname === '/partner-sdk/v1/index.d.mts' ||
     request.nextUrl.pathname === '/docs' ||
     request.nextUrl.pathname === '/docs/' ||
     request.nextUrl.pathname === '/api/reference/openapi' ||
