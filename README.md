@@ -1,8 +1,8 @@
 # Legends REST API Showcase
 
-Public reference app for working with the Legends of Learning V3 REST API from one OAuth application.
+Use this reference app to work with the Legends of Learning V3 REST API. Connect one OAuth application at a time.
 
-Use the code in this repository to build an integration for one OAuth application: authenticate with client credentials, inspect content and standards, create test users, build assignments, generate launch links, and review request activity.
+Use separate OAuth applications for testing and live learners. Both use the production API at `https://api.legendsoflearning.com/api/v3`. Start with the test app and synthetic teachers and learners. Before creating users, assignments or joins, compare the `id` from `GET /applications/me` with the expected application ID. Stop if they differ.
 
 The first-party Legends Partner Portal remains private. Use it to create applications, rotate credentials, manage team access, and configure app branding before running this showcase.
 
@@ -30,11 +30,11 @@ The first-party Legends Partner Portal remains private. Use it to create applica
 
 ### Player SDK v1
 
-Read the [embedded game quickstart](docs/api-documentation.md#player-sdk-v1) for single mini-game V3 web joins. The [browser module](public/partner-sdk/v1/index.mjs) and [TypeScript declarations](public/partner-sdk/v1/index.d.mts) are distributed together. Verify player support for v1 in your target environment.
+Read the [embedded game quickstart](docs/api-documentation.md#player-sdk-v1) for single mini-game V3 web joins. The [browser module](public/partner-sdk/v1/index.mjs) and [TypeScript declarations](public/partner-sdk/v1/index.d.mts) are distributed together. Verify player support for v1 with the test app.
 
 ### Maintained partner guide
 
-[Shared API guide](docs/api-documentation.md) covers application credentials, identity guards, fluency assignments, individual Awakening joins and reporting limits. The deployed `/docs` page renders this same file. Start with staging; keep credentials outside agents and repository files. [Open the fluency builder](https://api-showcase.legendsoflearning.com/assignments/build?type=fluency) after signing in to the intended test application.
+[Shared API guide](docs/api-documentation.md) covers application credentials, identity guards, fluency assignments, individual Awakening joins and reporting limits. The deployed `/docs` page renders this same file. Keep credentials outside agents and repository files. [Open the fluency builder](https://api-showcase.legendsoflearning.com/login?environment=production&next=%2Fassignments%2Fbuild%3Ftype%3Dfluency) after signing in to the intended test application.
 
 ### Source map
 
@@ -78,7 +78,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 NEXT_PUBLIC_LEGENDS_OPENAPI_SPEC_URL=https://api.legendsoflearning.com/api/v3/docs/openapi
 ```
 
-The OpenAPI URL is optional and defaults to the production spec above. The login page asks you to choose staging/test or production before entering the OAuth client ID and client secret. The authenticated session keeps API calls, SSO validation and logout on that selected environment; it never retries credentials against the other host. Existing sessions without an environment cookie retain their original configured upstream. Logout clears this browser’s cookies without revoking a token that other sessions may share; expired or invalid sessions reconnect in the selected environment.
+The OpenAPI URL defaults to the production spec above. Select **Production** on the login page and enter the test app’s OAuth client ID and secret. Each application has its own credentials and application ID. Sign out before changing apps and repeat the ID check after signing in. Logout clears local cookies without revoking a shared token.
 
 The app asks for the OAuth client ID and client secret on the local login page. Do not commit credentials or `.env` files.
 
@@ -130,7 +130,7 @@ chore(docs): update source map
 
 - Keep the public app scoped to one OAuth application.
 - Keep first-party partner management out of this repository.
-- Keep request and response examples environment-safe.
+- Use synthetic identities and the test app in examples.
 - Do not commit API credentials or generated local artifacts.
 - Run TypeScript and build checks for UI or API-client changes.
 
@@ -165,4 +165,4 @@ SOFTWARE.
 
 ### Server SDK
 
-The [Node.js client](public/partner-api-node/v1/README.md) handles OAuth client credentials, application identity, web joins and assignment results. Run `node scripts/check-partner-api.mjs` to compare the SDK operations with the public staging and production OpenAPI schemas.
+The [Node.js client](public/partner-api-node/v1/README.md) handles OAuth client credentials, application identity, web joins and assignment results. Compare its operations with the [production OpenAPI schema](https://api.legendsoflearning.com/api/v3/docs/openapi).

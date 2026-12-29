@@ -1,19 +1,16 @@
 # Partner API quickstart
 
-Create an assignment for a synthetic learner, launch it in Awakening, and read the recorded results. You need application credentials for the environment you use. [Get credentials](https://console.legendsoflearning.com/docs/registration#path-a-partner-application-v3-rest) or [try the fluency demo](https://api-showcase.legendsoflearning.com/demo/fluency) first.
+Create an assignment for a synthetic learner, launch it in Awakening, and read the recorded results. [Get credentials](https://console.legendsoflearning.com/docs/registration#path-a-partner-application-v3-rest) or [try the fluency demo](https://api-showcase.legendsoflearning.com/demo/fluency) first.
 
 ![Partner assignment flow: authenticate the backend, link teacher and learner, create and launch practice, then read recorded results.](/docs/diagrams/partner-assignment-flow.svg)
 
 ## 1. Connect your application
 
-| Environment | REST API base |
-| --- | --- |
-| Staging / test | `https://api.smartlittlecookies.com/api/v3` |
-| Production | `https://api.legendsoflearning.com/api/v3` |
+Use separate OAuth applications for testing and live learners. Both use the production API at `https://api.legendsoflearning.com/api/v3`. All paths below are relative to this base.
 
-Start in staging with synthetic users. All paths below are relative to the API base. The `app.smartlittlecookies.com` and `app.legendsoflearning.com` aliases also serve the corresponding API.
+Start with synthetic users in the test app. Keep a separate client ID, client secret and expected application ID for each app. When you switch to the live app, use its own user mappings, assignments and joins.
 
-Your backend sends form-encoded `grant_type=client_credentials`, `client_id` and `client_secret` to `POST /oauth2/token`. Use the returned token as `Authorization: Bearer {access_token}`, then call `GET /applications/me` to confirm the application.
+Your backend sends form-encoded `grant_type=client_credentials`, `client_id` and `client_secret` to `POST /oauth2/token`. Use the returned token as `Authorization: Bearer {access_token}`, then call `GET /applications/me`. Compare the returned `id` with your expected application ID before creating users, assignments or joins. Stop if they differ.
 
 Store credentials on your server. Use `expires_in` to request a new token when needed. Normal logout should clear local state without revoking a token that other clients may share. See [authentication and scopes](https://console.legendsoflearning.com/docs/partner-rest-api#environments-and-authentication).
 
@@ -35,7 +32,7 @@ Derive identities and audience permissions from your authenticated backend. Exis
 
 ## 3. Preview and create an assignment
 
-Use an `activities` array and the teacher's external ID. Discover content and standard IDs in your environment; the numbers below are examples.
+Use an `activities` array and the teacher's external ID. Look up content and standard IDs with your test app. The numbers below are examples.
 
 ```json
 {
@@ -97,17 +94,17 @@ Business routes enforce the calling application's configured scopes. For resourc
 
 Create fluency practice with an `awakening_fluency` assignment activity. Use the same application credentials, learner IDs, joins and reports as other Partner API activities.
 
-[Staging Showcase fluency builder](https://api-showcase.legendsoflearning.com/login?environment=staging&next=%2Fassignments%2Fbuild%3Ftype%3Dfluency) · [Authentication and permissions](https://console.legendsoflearning.com/docs/partner-rest-api) · [Partner MCP](https://console.legendsoflearning.com/docs/partner-mcp)
+[Showcase fluency builder](https://api-showcase.legendsoflearning.com/login?environment=production&next=%2Fassignments%2Fbuild%3Ftype%3Dfluency) · [Authentication and permissions](https://console.legendsoflearning.com/docs/partner-rest-api) · [Partner MCP](https://console.legendsoflearning.com/docs/partner-mcp)
 
-Download [the Python API client](https://console.legendsoflearning.com/docs/examples/partner-api/partner_client.py) and [the fluency walkthrough](https://console.legendsoflearning.com/docs/examples/partner-api/fluency_quickstart.py) into the same directory. Run `python3 fluency_quickstart.py --help` for protected credential prompts, staging defaults and explicit-facts/fallback options.
+Download [the Python API client](https://console.legendsoflearning.com/docs/examples/partner-api/partner_client.py) and [the fluency walkthrough](https://console.legendsoflearning.com/docs/examples/partner-api/fluency_quickstart.py) into the same directory. Run `python3 fluency_quickstart.py --help` for the credential prompts and practice options. Use the production API with your test app credentials.
 
 Try the [editable fluency demo](https://api-showcase.legendsoflearning.com/demo/fluency) without credentials. Its fact editor, generator and code examples use the same selectors described below.
 
 ### Before you start
 
-Use the designated staging application and synthetic teacher/student identities. Check `/applications/me`; ensure effective user, assignment and join scopes. The configured hierarchy grants `users:write` → `users:read` and `assignments:write` → `assignments:read`; other operations still require their documented explicit grants. A narrower requested token scope is not a substitute for configuring a restricted application's grants.
+Use the test app with a synthetic teacher and learner. Verify the application ID with `GET /applications/me` and check the user, assignment and join scopes. The configured hierarchy grants `users:write` → `users:read` and `assignments:write` → `assignments:read`; other operations still require their documented explicit grants. A narrower requested token scope is not a substitute for configuring a restricted application's grants.
 
-All paths below are relative to `https://api.smartlittlecookies.com/api/v3`. Fluency takes facts directly; no standards lookup or `standard_id` is needed. Register the creator and learner through `/users` with stable external IDs; include nonempty teacher names. Existing-account sign-in restrictions still apply.
+All paths below are relative to `https://api.legendsoflearning.com/api/v3`. Fluency takes facts directly; no standards lookup or `standard_id` is needed. Register the creator and learner through `/users` with stable external IDs; include nonempty teacher names. Existing-account sign-in restrictions still apply.
 
 ### 1. Create a fluency assignment
 
@@ -193,18 +190,18 @@ Use two authorized synthetic learners, explicit facts and omitted-facts fallback
 
 ## Player SDK v1
 
-Track active gameplay and progress in a single embedded mini-game. Check that your player environment supports browser events v1 before enabling this integration. Fluency and standard assignments use Awakening.
+Track active gameplay and progress in a single embedded mini-game. Verify browser events v1 with the test app before using the live app. Fluency and standard assignments use Awakening.
 
 Download the [JavaScript module](../public/partner-sdk/v1/index.mjs) and [TypeScript declarations](../public/partner-sdk/v1/index.d.mts). Keep both files together in your app.
 
 ### Server client
 
-Download the [Node.js module](../public/partner-api-node/v1/index.mjs) and [server declarations](../public/partner-api-node/v1/index.d.mts) into a separate server directory. The Node client uses OAuth client credentials. Keep the client secret and the access token on the server. Pass only the temporary join URL to the authorized learner. See the [combined walkthrough](https://console.legendsoflearning.com/docs/player-sdk).
+Download the [Node.js module](../public/partner-api-node/v1/index.mjs) and [server declarations](../public/partner-api-node/v1/index.d.mts) into a separate server directory. Set `environment: "production"` for both OAuth apps. Compare the `id` from `await api.getApplication()` with the expected application ID before issuing a join. Stop on a mismatch. Keep the client secret and the access token on the server. Pass only the temporary join URL to the authorized learner. See the [combined walkthrough](https://console.legendsoflearning.com/docs/player-sdk).
 
 ### Connect a game
 
 1. On your backend, create a single mini-game content assignment. Request `POST /assignments/{assignment_id}/joins` with the learner's `application_user_id` and `"target": "web"`. Return the unmodified `join_url` only to that learner.
-2. Give the iframe a title. Connect the SDK before setting its source. Configure the **final player origin** for your environment separately from the join URL.
+2. Give the iframe a title. Connect the SDK before setting its source. Set the **final player origin** to `https://player.legendsoflearning.com` for both apps, even if the join URL redirects.
 3. Call the returned function before replacing the iframe or leaving the page.
 
 ```js
