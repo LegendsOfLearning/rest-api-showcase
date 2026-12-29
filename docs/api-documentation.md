@@ -211,7 +211,7 @@ The separate `by_player` aggregate can return several rows per learner. For broa
 
 ## Assignment sessions
 
-Read a learner’s latest gameplay time, progress and completion from your server. Check [production OpenAPI](https://api.legendsoflearning.com/api/v3/docs/openapi) for `GET /v3/assignments/{id}/sessions` before enabling this feature. If the route is unavailable, use the assignment report for recorded results.
+Read a learner’s latest gameplay time, progress and completion from your server. See [OpenAPI](https://api.legendsoflearning.com/api/v3/docs/openapi) for the response schema.
 
 With `assignments:read`, request one learner’s sessions for a web game. Use the learner ID mapped to the signed-in user on your server.
 

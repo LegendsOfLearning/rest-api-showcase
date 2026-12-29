@@ -20,7 +20,7 @@ Create test accounts and generate teacher login links. Build standard, content, 
 
 ### Server SDK
 
-Start with the [Node.js client](public/partner-api-node/v1/README.md) for OAuth client credentials, application identity, web joins and assignment reports. Check the [production OpenAPI schema](https://api.legendsoflearning.com/api/v3/docs/openapi) for `GET /v3/assignments/{id}/sessions` before using [session monitoring](docs/api-documentation.md#assignment-sessions) in Node SDK 1.1.0. The server can read activity and gameplay time without installing the browser SDK.
+Use the [Node.js client](public/partner-api-node/v1/README.md) for OAuth client credentials, application identity, web joins and assignment reports. Version 1.1.0 adds [session monitoring](docs/api-documentation.md#assignment-sessions) so your server can read active playtime without installing the browser SDK.
 
 ### Player SDK v1
 

@@ -37,7 +37,7 @@ Return `join_url` only to that learner. Set `Cache-Control: private, no-store` a
 
 ## Monitor a web game from your server
 
-Node SDK 1.1.0 adds `getAssignmentSessions`. Check that [production OpenAPI](https://api.legendsoflearning.com/api/v3/docs/openapi) lists `GET /v3/assignments/{id}/sessions` before enabling it. Your application needs `assignments:read`. If the route is unavailable, use assignment reports for recorded results.
+Use `getAssignmentSessions` in Node SDK 1.1.0 with the `assignments:read` scope. It calls `GET /v3/assignments/{id}/sessions`. See [OpenAPI](https://api.legendsoflearning.com/api/v3/docs/openapi) for the response schema.
 
 Use the signed-in learner’s server-side mapping for `applicationUserId`. Leaving it out requests sessions for the whole assignment. Keep those results private.
 
