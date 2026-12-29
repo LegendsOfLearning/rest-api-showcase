@@ -1,56 +1,49 @@
 # Legends REST API Showcase
 
-Use this reference app to work with the Legends of Learning V3 REST API. Connect one OAuth application at a time.
+Build a practice assignment, launch it as a learner and inspect the results with the Legends of Learning V3 REST API. Showcase connects to one OAuth application at a time.
 
-Use separate OAuth applications for testing and live learners. Both use the production API at `https://api.legendsoflearning.com/api/v3`. Start with the test app and synthetic teachers and learners. Before creating users, assignments or joins, compare the `id` from `GET /applications/me` with the expected application ID. Stop if they differ.
-
-The first-party Legends Partner Portal remains private. Use it to create applications, rotate credentials, manage team access, and configure app branding before running this showcase.
+Create separate OAuth applications for testing and live learners. Both use `https://api.legendsoflearning.com/api/v3`. Sign in to the test app and compare the `id` from `GET /applications/me` with your expected application ID. If they match, create a synthetic teacher and learner.
 
 ## API examples
 
 ### Authentication
 
-- Exchanges an OAuth client ID and client secret for an app access token.
-- Stores the access token in an HTTP-only local cookie for the demo session.
-- Proxies browser requests through Next.js route handlers so secrets never ship to the client.
+Showcase exchanges the OAuth client ID and secret for an access token and stores it in an HTTP-only session cookie. Next.js route handlers make API calls on the server.
 
 ### Content and standards
 
-- Browses content exposed through the V3 API.
-- Searches content and standards.
-- Inspects content metadata before using it in an assignment payload.
-- Confirms standard IDs and standard-set IDs for API requests.
+Search the catalog, inspect content metadata and look up the standard and standard-set IDs for an assignment.
 
 ### Users and launch
 
-- Creates teacher and student test users.
-- Generates teacher login links.
-- Builds standard, content, fluency, and multi-activity assignments.
-- Generates per-student join links and partner instant-join URLs.
+Create test accounts and generate teacher login links. Build standard, content, fluency or multi-activity assignments. Generate a join link for a learner or a partner instant-join URL.
+
+### Server SDK
+
+The [Node.js client](public/partner-api-node/v1/README.md) handles OAuth client credentials, application identity, web joins and assignment results. Compare its operations with the [production OpenAPI schema](https://api.legendsoflearning.com/api/v3/docs/openapi).
 
 ### Player SDK v1
 
-Read the [embedded game quickstart](docs/api-documentation.md#player-sdk-v1) for single mini-game V3 web joins. The [browser module](public/partner-sdk/v1/index.mjs) and [TypeScript declarations](public/partner-sdk/v1/index.d.mts) are distributed together. Verify player support for v1 with the test app.
+Follow the [embedded game quickstart](docs/api-documentation.md#player-sdk-v1) to launch a single mini-game in an iframe. Copy the [browser module](public/partner-sdk/v1/index.mjs) and [TypeScript declarations](public/partner-sdk/v1/index.d.mts) together. Check that the test app receives v1 events.
 
 ### Maintained partner guide
 
-[Shared API guide](docs/api-documentation.md) covers application credentials, identity guards, fluency assignments, individual Awakening joins and reporting limits. The deployed `/docs` page renders this same file. Keep credentials outside agents and repository files. [Open the fluency builder](https://api-showcase.legendsoflearning.com/login?environment=production&next=%2Fassignments%2Fbuild%3Ftype%3Dfluency) after signing in to the intended test application.
+The [API guide](docs/api-documentation.md) walks through authentication, user IDs, assignments, Awakening launches and reporting. Showcase renders the same file at `/docs`. [Open the fluency builder](https://api-showcase.legendsoflearning.com/login?environment=production&next=%2Fassignments%2Fbuild%3Ftype%3Dfluency) with the test app.
 
 ### Source map
 
-- `src/app/api/auth/login/route.ts`: OAuth client-credentials login.
-- `src/app/api/[...legends]/route.ts`: server-side API proxy.
-- `src/app/api/reference/openapi/route.ts`: public OpenAPI link health check.
-- `src/lib/api/endpoints.ts`: typed endpoint helpers.
-- `src/components/assignments/AssignmentLauncher.tsx`: assignment and join-link examples.
-- `src/app/partners/page.tsx`: launch and branded-player checks for the active app.
+| Task | File |
+| --- | --- |
+| Sign in with OAuth client credentials | `src/app/api/auth/login/route.ts` |
+| Forward API requests | `src/app/api/[...legends]/route.ts` |
+| Check the public OpenAPI link | `src/app/api/reference/openapi/route.ts` |
+| Call typed endpoint helpers | `src/lib/api/endpoints.ts` |
+| Create assignments and join links | `src/components/assignments/AssignmentLauncher.tsx` |
+| Check launches and player branding | `src/app/partners/page.tsx` |
 
 ## Partner management
 
-- Manage partner workspaces or team members.
-- Create, rotate, revoke, or reveal production API keys.
-- Edit app branding.
-- Replace the private first-party Partner Portal.
+Use the private Legends Partner Portal to create apps, manage team access, rotate or revoke credentials and edit branding.
 
 ## Local setup
 
@@ -70,7 +63,7 @@ pnpm install
 
 ### Environment
 
-Create `.env` in the repo root:
+Create `.env` in the repository root.
 
 ```env
 LEGENDS_API_URL=https://api.legendsoflearning.com/api
@@ -78,9 +71,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 NEXT_PUBLIC_LEGENDS_OPENAPI_SPEC_URL=https://api.legendsoflearning.com/api/v3/docs/openapi
 ```
 
-The OpenAPI URL defaults to the production spec above. Select **Production** on the login page and enter the test app’s OAuth client ID and secret. Each application has its own credentials and application ID. Sign out before changing apps and repeat the ID check after signing in. Logout clears local cookies without revoking a shared token.
-
-The app asks for the OAuth client ID and client secret on the local login page. Do not commit credentials or `.env` files.
+`NEXT_PUBLIC_LEGENDS_OPENAPI_SPEC_URL` defaults to the production schema shown above. Keep credentials and `.env` files out of Git and prompts.
 
 ### Run
 
@@ -88,7 +79,7 @@ The app asks for the OAuth client ID and client secret on the local login page. 
 pnpm dev
 ```
 
-Open `http://localhost:3000`, sign in with one app's OAuth client credentials, and use the API pages as implementation examples.
+Open `http://localhost:3000`. Select **Production** and enter your test app’s client ID and secret. To change apps, sign out, sign in with the other credentials and check the application ID again. Signing out clears local cookies and leaves shared tokens valid.
 
 ## Project structure
 
@@ -118,7 +109,7 @@ pnpm build
 npx tsc --noEmit
 ```
 
-Use conventional commit subjects:
+Use conventional commit subjects.
 
 ```text
 feat(showcase): add launch example
@@ -162,7 +153,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-### Server SDK
-
-The [Node.js client](public/partner-api-node/v1/README.md) handles OAuth client credentials, application identity, web joins and assignment results. Compare its operations with the [production OpenAPI schema](https://api.legendsoflearning.com/api/v3/docs/openapi).

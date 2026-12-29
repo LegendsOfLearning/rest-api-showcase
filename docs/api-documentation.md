@@ -1,22 +1,24 @@
 # Partner API quickstart
 
-Create an assignment for a synthetic learner, launch it in Awakening, and read the recorded results. [Get credentials](https://console.legendsoflearning.com/docs/registration#path-a-partner-application-v3-rest) or [try the fluency demo](https://api-showcase.legendsoflearning.com/demo/fluency) first.
+[Get credentials](https://console.legendsoflearning.com/docs/registration#path-a-partner-application-v3-rest) to create a test assignment, launch it in Awakening and check the results. You can also [try the fluency demo](https://api-showcase.legendsoflearning.com/demo/fluency) without credentials.
 
-![Partner assignment flow: authenticate the backend, link teacher and learner, create and launch practice, then read recorded results.](/docs/diagrams/partner-assignment-flow.svg)
+![Partner assignment flow from authentication through learner practice and reporting.](/docs/diagrams/partner-assignment-flow.svg)
 
 ## 1. Connect your application
 
-Use separate OAuth applications for testing and live learners. Both use the production API at `https://api.legendsoflearning.com/api/v3`. All paths below are relative to this base.
+Create separate OAuth applications for testing and live learners. Both use the production API at `https://api.legendsoflearning.com/api/v3`. Add the paths below to this base URL.
 
-Start with synthetic users in the test app. Keep a separate client ID, client secret and expected application ID for each app. When you switch to the live app, use its own user mappings, assignments and joins.
+Start with synthetic users in the test app. Store each app’s client ID, secret and expected application ID on your server. When you switch to the live app, use its own user mappings, assignments and joins.
 
-Your backend sends form-encoded `grant_type=client_credentials`, `client_id` and `client_secret` to `POST /oauth2/token`. Use the returned token as `Authorization: Bearer {access_token}`, then call `GET /applications/me`. Compare the returned `id` with your expected application ID before creating users, assignments or joins. Stop if they differ.
+1. Send `grant_type=client_credentials`, `client_id` and `client_secret` as form data to `POST /oauth2/token`.
+2. Call `GET /applications/me` with `Authorization: Bearer {access_token}`.
+3. Compare the returned `id` with the expected application ID. If they differ, check your credentials before creating users, assignments or joins.
 
-Store credentials on your server. Use `expires_in` to request a new token when needed. Normal logout should clear local state without revoking a token that other clients may share. See [authentication and scopes](https://console.legendsoflearning.com/docs/partner-rest-api#environments-and-authentication).
+Use `expires_in` to schedule a new token request. On logout, clear local session data and leave shared tokens valid. See [authentication and scopes](https://console.legendsoflearning.com/docs/partner-rest-api#environments-and-authentication).
 
 ## 2. Link a teacher and learner
 
-Send a separate `POST /users` request for each identity:
+Send one `POST /users` request per person. Include the teacher’s first and last names.
 
 ```json
 {"application_user_id":"partner-test-teacher-001","role":"teacher","first_name":"Integration","last_name":"Teacher"}
@@ -26,13 +28,16 @@ Send a separate `POST /users` request for each identity:
 {"application_user_id":"partner-test-student-001","role":"student","first_name":"Integration","last_name":"Student"}
 ```
 
-Keep these external IDs stable within your application. Teacher names must be nonempty. The response's numeric `user_id` is a different identifier: use it for user-detail and update routes, and use the external ID for assignment creation, joins and student reports.
+| Identifier | Where to use it |
+| --- | --- |
+| `application_user_id` | Your stable external ID within this app. Use it for assignments, joins and student reports. |
+| `user_id` | The numeric ID returned by the API. Use it to fetch or update a user. |
 
-Derive identities and audience permissions from your authenticated backend. Existing-account linking has additional [sign-in restrictions](https://console.legendsoflearning.com/docs/partner-rest-api#identity-and-launch).
+Look up the signed-in user on your server and check which learners and assignments they can access. See the [sign-in restrictions](https://console.legendsoflearning.com/docs/partner-rest-api#identity-and-launch) before linking existing accounts.
 
 ## 3. Preview and create an assignment
 
-Use an `activities` array and the teacher's external ID. Look up content and standard IDs with your test app. The numbers below are examples.
+Use the teacher’s external ID and an `activities` array. Replace the sample content and standard IDs below with IDs from your test app.
 
 ```json
 {
@@ -42,29 +47,33 @@ Use an `activities` array and the teacher's external ID. Look up content and sta
 }
 ```
 
-Send this body to `POST /assignments` with `dry_run: true` to preview. Remove `dry_run` to create, include a stable `Idempotency-Key` for retries, and save `assignment_id`. If you supply a schedule, include both dates as `YYYY-MM-DD`.
+1. Add `"dry_run": true` to the request body and send it to `POST /assignments` to preview the assignment.
+2. Remove `dry_run` to create the assignment. Send an `Idempotency-Key` header and reuse that key on retries.
+3. Save the returned `assignment_id`.
 
-For arithmetic practice, follow [Fluency assignments](https://console.legendsoflearning.com/docs/fluency-assignments): supply facts, family seeds or ranges directly without a standard lookup. The [REST reference](https://console.legendsoflearning.com/docs/partner-rest-api#assignment-capabilities) covers other activity types, audience fields and legacy request limits.
+If you schedule the assignment, include both dates in `YYYY-MM-DD` format.
+
+For arithmetic practice, [Fluency assignments](https://console.legendsoflearning.com/docs/fluency-assignments) accept facts, family seeds or ranges directly. See the [REST reference](https://console.legendsoflearning.com/docs/partner-rest-api#assignment-capabilities) for other activity types, audience fields and legacy request limits.
 
 ## 4. Launch the learner
 
-Send `POST /assignments/{id}/joins`:
+When a learner opens the assignment, send `POST /assignments/{id}/joins` with their external ID.
 
 ```json
 {"application_user_id":"partner-test-student-001","target":"awakening"}
 ```
 
-Open the returned `join_url` for that learner exactly as returned. Generate it when the learner launches and keep it out of shared resources and logs. Assignment joins currently last 24 hours. A new learner may need to complete Awakening setup.
+Open the returned `join_url` unchanged for that learner. The link expires after 24 hours. Keep it out of logs and shared resources. New learners may need to complete Awakening setup.
 
-Use Awakening for fluency and standard activities; supported content can also use `web`. Standalone login links and iframe integration have separate rules in [identity and launch](https://console.legendsoflearning.com/docs/partner-rest-api#identity-and-launch).
+Use Awakening for fluency and standard activities. Supported content also accepts `web`. See [identity and launch](https://console.legendsoflearning.com/docs/partner-rest-api#identity-and-launch) for standalone login links and iframe setup.
 
 ## 5. Read results after practice
 
 Call `GET /assignments/{id}?view=player&page=1&page_size=10&include=activities,players`.
 
-Read recorded counts and playtime from `players.entries[].activities[]`, and follow the `players` pagination metadata. Empty results are expected before practice. Configured fluency facts describe the exercise pool; they do not report per-fact mastery.
+Read counts and playtime from `players.entries[].activities[]`. Follow the pagination fields under `players`. Before a learner practices, the result list may be empty.
 
-The [reporting reference](https://console.legendsoflearning.com/docs/partner-rest-api#reporting) explains aggregate rows, units, completion fields and learner-history scope. Test with two synthetic learners and check populated results before using them for a pilot or gradebook workflow.
+See the [reporting reference](https://console.legendsoflearning.com/docs/partner-rest-api#reporting) for aggregate rows, units, completion fields and learner history.
 
 ## Continue with code
 
@@ -72,8 +81,9 @@ The [reporting reference](https://console.legendsoflearning.com/docs/partner-res
 
 ## Application permissions
 
+Each route checks your application’s grants. For users and assignments, `access` includes `write` and `write` includes `read`. For example, `assignments:write` covers `assignments:read`. Grant `content_reviews:read` and `searches:write` explicitly.
 
-Business routes enforce the calling application's configured scopes. For resources in the configured scope hierarchy, including `users` and `assignments`, `access` implies `write`, which implies `read`. For example, `assignments:write` includes `assignments:read`. `content_reviews` and `searches` require their explicit grants; do not infer unsupported write/read scope variants. Requesting a narrower token scope does not create a read-only guarantee when the application still has broader configured grants; use a separately restricted application for that boundary.
+For read-only access, restrict the application’s grants. Requesting a narrower token scope leaves broader application grants in effect.
 
 | Operations | Required application scope |
 | --- | --- |
@@ -87,28 +97,27 @@ Business routes enforce the calling application's configured scopes. For resourc
 | `POST /assignments` | `assignments:write` |
 | `POST /assignments/{id}/joins`, `POST /content_links`, `DELETE /content_links/{token}` | `assignment_joins:write` |
 
-[Partner MCP](https://console.legendsoflearning.com/docs/partner-mcp) uses the same grants. Discovering a tool does not grant permission to execute it.
-
+[Partner MCP](https://console.legendsoflearning.com/docs/partner-mcp) checks the same grants when you run a tool, even if the tool appears in the list.
 
 ## Fluency assignments
 
-Create fluency practice with an `awakening_fluency` assignment activity. Use the same application credentials, learner IDs, joins and reports as other Partner API activities.
+Set the activity type to `awakening_fluency`. Reuse the app credentials, learner IDs and reporting steps from the quickstart.
 
 [Showcase fluency builder](https://api-showcase.legendsoflearning.com/login?environment=production&next=%2Fassignments%2Fbuild%3Ftype%3Dfluency) · [Authentication and permissions](https://console.legendsoflearning.com/docs/partner-rest-api) · [Partner MCP](https://console.legendsoflearning.com/docs/partner-mcp)
 
-Download [the Python API client](https://console.legendsoflearning.com/docs/examples/partner-api/partner_client.py) and [the fluency walkthrough](https://console.legendsoflearning.com/docs/examples/partner-api/fluency_quickstart.py) into the same directory. Run `python3 fluency_quickstart.py --help` for the credential prompts and practice options. Use the production API with your test app credentials.
+Save [the Python API client](https://console.legendsoflearning.com/docs/examples/partner-api/partner_client.py) and [the fluency walkthrough](https://console.legendsoflearning.com/docs/examples/partner-api/fluency_quickstart.py) in the same directory. Run `python3 fluency_quickstart.py --help` to see the credential prompts and practice options.
 
-Try the [editable fluency demo](https://api-showcase.legendsoflearning.com/demo/fluency) without credentials. Its fact editor, generator and code examples use the same selectors described below.
+Use the [editable fluency demo](https://api-showcase.legendsoflearning.com/demo/fluency) to try the fact editor and inspect the generated requests.
 
 ### Before you start
 
-Use the test app with a synthetic teacher and learner. Verify the application ID with `GET /applications/me` and check the user, assignment and join scopes. The configured hierarchy grants `users:write` → `users:read` and `assignments:write` → `assignments:read`; other operations still require their documented explicit grants. A narrower requested token scope is not a substitute for configuring a restricted application's grants.
+Use a synthetic teacher and learner in the test app. Check the application ID with `GET /applications/me` and confirm the [user, assignment and join scopes](#application-permissions).
 
-All paths below are relative to `https://api.legendsoflearning.com/api/v3`. Fluency takes facts directly; no standards lookup or `standard_id` is needed. Register the creator and learner through `/users` with stable external IDs; include nonempty teacher names. Existing-account sign-in restrictions still apply.
+Register both users through `POST /users` with stable external IDs. Include the teacher’s first and last names. Existing accounts follow the same sign-in rules as other assignments.
 
 ### 1. Create a fluency assignment
 
-Send `POST /assignments` with an idempotency key for this logical assignment:
+Send `POST /assignments` with a unique `Idempotency-Key` for this assignment. Fluency accepts arithmetic facts directly, so you can skip the standards lookup.
 
 ```json
 {
@@ -126,83 +135,95 @@ Send `POST /assignments` with an idempotency key for this logical assignment:
 }
 ```
 
-The response contains `assignment_id`. The server supplies the internal fluency learning objective used for launch and reporting while preserving your fact pool. Existing explicit `standard_id` requests remain supported. The type alias `fluency` and the `facts` field alias are also accepted. Operands must be integers; operations are `add`, `sub`, `mul`, `div`. Division requires a nonzero divisor and an integer quotient. Invalid facts return 422.
+Save the `assignment_id` from the response. Legends supplies the learning objective for launch and reporting. You can still pass an explicit `standard_id`.
 
-A nonempty explicit `fluency_facts` list takes precedence over the learner's current focus. The runtime samples the exercise pool, so a learner may not attempt every configured fact. If facts are omitted or empty, fluency falls back to the persisted Math Basecamp daily-target/practice mix; an empty list does not request zero practice. That fallback depends on learner state. The compatibility `facts` alias exists, but use `fluency_facts` for new clients.
+Use integer operands and one of `add`, `sub`, `mul` or `div`. Division needs a nonzero divisor and an integer quotient. Invalid facts return HTTP 422.
 
-`awakening_mastery`, `awakening_focus` and `awakening_timed` are distinct activity types. Timed requires positive `play_duration_seconds`; configured duration is not measured time spent. These types do not create a partner-facing assessment/trial-submission engine or let the partner reset global adaptive progression.
+A nonempty `fluency_facts` list overrides the learner’s current focus. The game samples from that list, so a learner may see only some facts. To use the learner’s saved Math Basecamp daily practice mix, omit the facts or send an empty list.
+
+Older clients can use `fluency` for the type and `facts` for the list. For new integrations use `awakening_fluency` and `fluency_facts`.
+
+For other practice modes, choose `awakening_mastery`, `awakening_focus` or `awakening_timed`. Timed activities require a positive `play_duration_seconds`. This value sets the time limit. Read `reported_playtime_sec` for recorded time. The API has no operation to submit individual assessment trials or reset a learner’s overall adaptive progress.
 
 #### Families and operator ranges
 
 ![The seed 3 × 9 expands to 3 × 9, 9 × 3, 27 ÷ 3 and 27 ÷ 9.](/docs/diagrams/fluency-family.svg)
 
-Use one input mode per activity: exact `fluency_facts`, `fluency_fact_families`, or `fluency_fact_ranges`.
+Choose one input per activity. Use `fluency_facts` for exact facts, `fluency_fact_families` for related operations or `fluency_fact_ranges` for operand ranges.
 
 ```json
 {"type":"awakening_fluency","fluency_fact_families":[{"op":"mul","a":3,"b":9}]}
 ```
 
-This selects the existing Basecamp family: `3×9`, `9×3`, `27÷3`, `27÷9`. Addition `2+3` includes `2+3`, `3+2`, `5−2`, `5−3`. Seeds may use `add`, `sub`, `mul` or `div`; unsupported catalog families return an indexed 422. Repeated facts are deduplicated.
+The Basecamp family for `3 × 9` contains `3 × 9`, `9 × 3`, `27 ÷ 3` and `27 ÷ 9`. The family for `2 + 3` contains `2 + 3`, `3 + 2`, `5 − 2` and `5 − 3`.
+
+Seeds accept `add`, `sub`, `mul` or `div`. For a family outside the catalog, HTTP 422 identifies the invalid entry by index.
 
 ```json
 {"type":"awakening_fluency","fluency_fact_ranges":[{"op":"add","min":0,"max":10},{"op":"mul","min":0,"max":12}]}
 ```
 
-Range bounds are inclusive and apply to both operands. `add` supports 0 to 10 and `mul` supports 0 to 12; `min` must not exceed `max`. Ranges generate only the selected operators, including zero operands. Use families to include inverse relationships. Overlapping ranges are deduplicated.
+Both operands use the same inclusive bounds. Choose 0 through 10 for `add` and 0 through 12 for `mul`, with `min` no greater than `max`. Ranges include zero when selected and generate only the specified operations. Use families to include inverse operations.
 
-Each new selector accepts 1 to 250 entries. Explicit empty/null selectors, conflicting input modes, invalid bounds, and unsupported families return 422. Omitted/empty raw facts retain the existing daily-mix fallback when neither new selector is supplied.
+Families and ranges accept 1 to 250 entries each. The API removes duplicate facts. Empty or null family and range lists, conflicting inputs, invalid bounds and unsupported families return HTTP 422. The daily mix applies only when you omit both family and range fields and supply no exact facts.
 
-Send `dry_run: true` with the normal assignment request to inspect the expanded `activities[].fluency_facts` before creating. Creation stores that same fixed pool; assignment reads return it. Families/ranges do not enable adaptive progression, target weighting, mastered-fact infilling, or A/B presentation rotation. The original shorthand is not retained in reports.
+Set `dry_run: true` to inspect `activities[].fluency_facts` before creating the assignment. Creation saves the expanded list. Reports return that list and omit the original shorthand.
+
+The game samples this fixed list without adjusting difficulty, weighting targets, adding mastered facts or rotating the presentation of operand pairs.
 
 ### 2. Launch the learner into Awakening
 
-Send `POST /assignments/{assignment_id}/joins`:
+Send `POST /assignments/{assignment_id}/joins` for each learner at launch.
 
 ```json
 {"application_user_id":"partner-test-student-001","target":"awakening"}
 ```
 
-Resolve the learner and their authorized audience on your backend. Return the generated `join_url` only to that learner and open it exactly as returned. Keep it out of prompts, logs, screenshots and shared resources. Assignment joins currently expire after 24 hours; generate them on demand.
+Check the learner’s access on your server. Send the unmodified `join_url` only to that learner. It expires after 24 hours. Keep it out of prompts, logs, screenshots and shared resources.
 
-A new learner's first launch includes Awakening onboarding. Reuse a prepared synthetic learner for a short practice demo.
+New learners complete Awakening setup on first launch. For a short demo, use a synthetic learner who has already finished setup.
 
-The Showcase builder previews exact facts, families and ranges and launches Awakening. Use the API walkthrough to test the learner's saved daily mix; the builder does not configure that mix.
+Preview facts, families and ranges in the Showcase builder and launch Awakening from there. To test a learner’s saved daily mix, use the API walkthrough and omit `fluency_facts`.
 
 ### 3. Read assignment and learner results
 
-Use `GET /assignments/{id}?view=player&include=activities,players&page=1&page_size=10`. Follow `players` pagination. Its `entries[].activities[]` can include:
+Call `GET /assignments/{id}?view=player&include=activities,players&page=1&page_size=10`. Follow the `players` pagination fields and read each record in `players.entries[].activities[]`.
 
 | Field | Meaning |
 | --- | --- |
 | `id`, `type` | Activity identity and type |
 | `total_answered`, `total_correct` | Recorded activity counts |
-| `percent_correct` | Percentage from recorded counts; may be null when no questions were answered |
+| `percent_correct` | Percentage based on recorded counts. May be null before the first answer. |
 | `reported_playtime_sec` | Recorded playtime in seconds |
-| `started_at`, `completed_at` | Recorded activity timestamps; completion can be absent |
+| `started_at`, `completed_at` | Activity timestamps. Completion can be absent. |
 
-`by_player` is a separate aggregate view derived from PlayerActivity rows and may contain several rows per learner. It is not the paginated player-detail envelope. Read `/students/{application_user_id}?view=assignment` for learner assignment history, with the broader-history boundary in the [reporting contract](https://console.legendsoflearning.com/docs/partner-rest-api#reporting).
+The separate `by_player` aggregate can return several rows per learner. For broader learner history, call `GET /students/{application_user_id}?view=assignment`. Check the [reporting contract](https://console.legendsoflearning.com/docs/partner-rest-api#reporting) for what that history covers.
 
-The assignment's returned `fluency_facts` describes configuration. It does not report mastery, attempts or latency for each fact. There is no dedicated public per-fact fluency analytics/trial-history API, and total V2 mastery stars from `/users/{id}/mastery_completed_v2_count` are not a count of fluent arithmetic facts.
+`fluency_facts` lists the configured exercises. The API has no per-fact attempt history, response times or mastery scores. `GET /users/{id}/mastery_completed_v2_count` returns the learner’s total V2 mastery stars.
 
 ### Verify a populated pilot
 
-Use two authorized synthetic learners, explicit facts and omitted-facts fallback. Check assignment creation/idempotency, individual Awakening launch, actual practice and populated result fields against the agreed definition. Successful creation, a launch shell or an empty report alone does not prove gameplay completion or adaptive/per-fact analytics. Agree additional reporting needs before promising them.
+1. Create one assignment with explicit facts and another with the daily mix. Retry each request with its original idempotency key and check the assignment ID.
+2. Give two authorized synthetic learners individual links. Have them complete practice in Awakening.
+3. Check each learner’s answer counts, recorded time and completion timestamp before using the report in a gradebook.
 
 ## Player SDK v1
 
-Track active gameplay and progress in a single embedded mini-game. Verify browser events v1 with the test app before using the live app. Fluency and standard assignments use Awakening.
+Track time and progress for one embedded mini-game. Check that the test app receives browser events before switching to the live app. Fluency and standard assignments launch in Awakening.
 
 Download the [JavaScript module](../public/partner-sdk/v1/index.mjs) and [TypeScript declarations](../public/partner-sdk/v1/index.d.mts). Keep both files together in your app.
 
 ### Server client
 
-Download the [Node.js module](../public/partner-api-node/v1/index.mjs) and [server declarations](../public/partner-api-node/v1/index.d.mts) into a separate server directory. Set `environment: "production"` for both OAuth apps. Compare the `id` from `await api.getApplication()` with the expected application ID before issuing a join. Stop on a mismatch. Keep the client secret and the access token on the server. Pass only the temporary join URL to the authorized learner. See the [combined walkthrough](https://console.legendsoflearning.com/docs/player-sdk).
+Save the [Node.js module](../public/partner-api-node/v1/index.mjs) and [server declarations](../public/partner-api-node/v1/index.d.mts) in a separate directory on your server. Set `environment: "production"` for both apps.
+
+Check that `(await api.getApplication()).id` matches the expected application ID before issuing a join. Keep the client secret and access token on your server. See the [combined walkthrough](https://console.legendsoflearning.com/docs/player-sdk).
 
 ### Connect a game
 
-1. On your backend, create a single mini-game content assignment. Request `POST /assignments/{assignment_id}/joins` with the learner's `application_user_id` and `"target": "web"`. Return the unmodified `join_url` only to that learner.
-2. Give the iframe a title. Connect the SDK before setting its source. Set the **final player origin** to `https://player.legendsoflearning.com` for both apps, even if the join URL redirects.
-3. Call the returned function before replacing the iframe or leaving the page.
+1. Create a single mini-game assignment on your server. Call `POST /assignments/{assignment_id}/joins` with the learner’s `application_user_id` and `"target": "web"`. Return the original `join_url` only to the authorized learner.
+2. Mount the iframe with a title. Connect the SDK before setting `src`. Both apps use the final player origin `https://player.legendsoflearning.com`, even when the join URL redirects.
+3. Call `disconnect()` before replacing the iframe or leaving the page.
 
 ```js
 import { connectPlayer } from "./index.mjs";
@@ -237,12 +258,14 @@ export function launchGame(iframe, joinUrl, output) {
 | `progress` | `null` until reported, then `{ current, maximum }`. Checkpoints vary by game and may differ from levels. |
 | `gameCompleted`, `activityCompleted` | The game can finish before the post-assessment ends. |
 
-Replace the previous totals for the session on each update. Adding snapshots together overcounts play. The clock requires a visible, focused, unpaused player and allows 90 seconds of inactivity, including an initial grace period.
+Replace session totals on each update. The clock runs while the player is visible, focused and unpaused. It counts up to 90 seconds after launch or the latest interaction.
 
-The SDK receives state on a private message port. A message arriving does not imply fresh interaction. If state is unavailable, show that explicitly and keep the game playable. Use `players.entries[].activities[]` in the V3 assignment report for recorded results. Its `reported_playtime_sec` uses seconds and may differ from the live game clock.
+The player sends snapshots over a private message port, even while idle. Use `status` to show current activity. If updates stop, display “Live activity unavailable” and leave the game playable.
+
+Read `players.entries[].activities[]` in the V3 assignment report for recorded results. `reported_playtime_sec` uses seconds and may differ from the live clock.
 
 ## Continue building
 
 [Developer documentation](https://console.legendsoflearning.com/docs) has the REST reporting contract, Partner MCP setup and separate user sign-in guides. [Tools and examples](https://console.legendsoflearning.com/docs/tools-and-examples) links the Python clients, OpenAPI schemas and source repositories.
 
-This Showcase demonstrates API calls for one application. Your backend must authorize teachers, learners and assignment audiences. Keep credentials and learner launch URLs out of prompts and shared logs.
+Check teacher and learner access on your server. Keep credentials and learner launch URLs out of prompts and logs.

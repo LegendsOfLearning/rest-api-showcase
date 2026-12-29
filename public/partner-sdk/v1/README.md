@@ -1,10 +1,16 @@
 # Legends Player Embed v1
 
-Use this browser module with a single-game Partner API v3 web assignment. Keep your API credentials on your server. Copy `index.mjs` and `index.d.mts` together into your app. No build or dependencies are required.
+Display live playtime and progress for a single-game Partner API v3 web assignment. Copy `index.mjs` and `index.d.mts` into the same directory in your browser app. The module runs directly in the browser with no dependencies.
 
-Use separate OAuth applications for testing and live learners. Both use the production API at `https://api.legendsoflearning.com/api/v3` and the same player origin. Start with synthetic learners in the test app. Before creating a join, your server must compare the `id` from `GET /applications/me` with the expected application ID. Stop on a mismatch. Switch to the live app’s credentials and learner mappings for live play.
+## Prepare the join on your server
 
-Mount the iframe first. Connect once per iframe and call the returned function before removing it.
+Use separate OAuth applications for testing and live learners. Both use `https://api.legendsoflearning.com/api/v3` and the same player origin. Start with synthetic learners in the test app.
+
+Before creating a join, compare the `id` from `GET /applications/me` with the expected application ID. Stop if they differ. When you switch to the live app, use its credentials and learner mappings. Keep credentials on the server.
+
+## Connect the iframe
+
+Mount the iframe, call `connectPlayer` once and set `src` to the join URL from your server. Use the final player origin even when the join URL redirects. Call `disconnect()` before removing the iframe.
 
 ```js
 import { connectPlayer } from './index.mjs';
@@ -21,11 +27,26 @@ const disconnect = connectPlayer(frame, {
   },
 });
 frame.src = joinUrl; // Web join URL supplied by your server.
-// On teardown, call disconnect().
 ```
 
-Use the final player origin even when the join URL redirects. The SDK transfers a private message port to that origin. It retries on frame load or a verified player availability message. A failed subscription or a 15-second wait for the first valid snapshot triggers `onError`. While an activity is in progress, 35 seconds without a fresh valid snapshot triggers one stale-data warning through `onError`. A later snapshot resumes updates and resets the warning. Timers stop while the parent page is hidden and restart when visible. Stale warnings stop at activity completion or disconnect. Treat missing data as unknown.
+## Read session totals
 
-Snapshots arrive on subscription, changes and roughly every ten seconds. Keep the latest values for each `sessionId`. Adding snapshots double-counts time. `activeMs` includes assessments. `gameplayMs` counts only the game phase. The clock requires a visible, focused, unpaused player and allows up to 90 seconds after launch or recent interaction. Time estimates cannot prove attention.
+The player sends a snapshot when you subscribe, when state changes and about every ten seconds. Replace the previous totals for each `sessionId` on every update. Adding the totals double-counts time.
 
-`progress` may be null. Its units are game checkpoints, which can differ from levels. `gameCompleted` covers the play stage. `activityCompleted` covers the full step including applicable assessments. For the complete shape, see [PlayerState](./index.d.mts).
+| Field | What to display |
+| --- | --- |
+| `gameplayMs` | Active milliseconds during gameplay |
+| `activeMs` | Active milliseconds across the activity, including assessments |
+| `progress` | `null` until the game reports checkpoints. Checkpoint counts can differ from level counts. |
+| `gameCompleted` | The learner finished the game phase. |
+| `activityCompleted` | The learner finished the whole step, including any assessments. |
+
+The clock runs while the player is visible, focused and unpaused. It counts up to 90 seconds after launch or the latest interaction. See [PlayerState](./index.d.mts) for the full snapshot.
+
+## Handle missing updates
+
+The SDK transfers a private message port to the player origin. It tries again when the iframe loads or the player signals availability.
+
+Show “Live activity unavailable” if `onError` fires. This can happen when the subscription fails, the first valid snapshot takes longer than 15 seconds or updates stop for 35 seconds during an activity. Show one warning per gap. Replace it with the next valid snapshot.
+
+Timers pause while the parent page is hidden and restart when it becomes visible. Stale warnings stop when the activity finishes or you disconnect.
