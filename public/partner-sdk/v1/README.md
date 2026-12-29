@@ -22,7 +22,7 @@ frame.src = joinUrl; // Web join URL supplied by your server.
 // On teardown, call disconnect().
 ```
 
-Use the final player origin even when the join URL redirects. The SDK transfers a private message port to that origin. It retries on frame load or a verified player availability message. A failed subscription or a 15-second wait for the first valid snapshot triggers `onError`. A late snapshot can still arrive. Treat missing data as unknown.
+Use the final player origin even when the join URL redirects. The SDK transfers a private message port to that origin. It retries on frame load or a verified player availability message. A failed subscription or a 15-second wait for the first valid snapshot triggers `onError`. While an activity is in progress, 35 seconds without a fresh valid snapshot triggers one stale-data warning through `onError`. A later snapshot resumes updates and resets the warning. Timers stop while the parent page is hidden and restart when visible. Stale warnings stop at activity completion or disconnect. Treat missing data as unknown.
 
 Snapshots arrive on subscription, changes and roughly every ten seconds. Keep the latest values for each `sessionId`. Adding snapshots double-counts time. `activeMs` includes assessments. `gameplayMs` counts only the game phase. The clock requires a visible, focused, unpaused player and allows up to 90 seconds after launch or recent interaction. Time estimates cannot prove attention.
 

@@ -15,7 +15,7 @@ const state = {
 function fixture(t) {
   const host = new EventTarget();
   const iframe = new EventTarget();
-  iframe.ownerDocument = { defaultView: host };
+  iframe.ownerDocument = Object.assign(new EventTarget(), { defaultView: host, hidden: false });
   const subscriptions = [];
   iframe.contentWindow = {
     postMessage(data, origin, ports) {
@@ -131,5 +131,77 @@ test('initial timeout reports unavailable, allows a late state and clears timers
   notify(available);
   disconnect();
   t.mock.timers.tick(20000);
+  assert.equal(errors.length, 1);
+});
+
+test('warns once per stale period and recovers on a new state', { timeout: 3000 }, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { connect, errors, subscriptions, observed, iframe } = fixture(t);
+  const disconnect = connect();
+  const { port } = subscriptions[0];
+  port.postMessage(state);
+  await once(observed, 'example');
+  t.mock.timers.tick(34999);
+  assert.equal(errors.length, 0);
+  t.mock.timers.tick(1);
+  assert.match(errors[0].message, /35 seconds/);
+  t.mock.timers.tick(80000);
+  assert.equal(errors.length, 1);
+  port.postMessage({ ...state, sequence: 2 });
+  await once(observed, 'example');
+  t.mock.timers.tick(35000);
+  assert.equal(errors.length, 2);
+  port.postMessage({ ...state, sequence: 3 });
+  await once(observed, 'example');
+  disconnect();
+  t.mock.timers.tick(35000);
+  assert.equal(errors.length, 2);
+  assert.equal(getEventListeners(iframe.ownerDocument, 'visibilitychange').length, 0);
+});
+
+test('suppresses stale warnings in hidden pages and after activity completion', { timeout: 3000 }, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { connect, iframe, errors, subscriptions, observed } = fixture(t);
+  const visibility = hidden => {
+    iframe.ownerDocument.hidden = hidden;
+    iframe.ownerDocument.dispatchEvent(new Event('visibilitychange'));
+  };
+  connect();
+  const { port } = subscriptions[0];
+  port.postMessage({ ...state, gameCompleted: true, phase: 'post-assessment' });
+  await once(observed, 'example');
+  t.mock.timers.tick(34000);
+  visibility(true);
+  t.mock.timers.tick(80000);
+  visibility(false);
+  t.mock.timers.tick(34999);
+  assert.equal(errors.length, 0);
+  t.mock.timers.tick(1);
+  assert.equal(errors.length, 1);
+  port.postMessage({ ...state, sequence: 2, gameCompleted: true, activityCompleted: true });
+  await once(observed, 'example');
+  t.mock.timers.tick(80000);
+  assert.equal(errors.length, 1);
+});
+
+test('reconnect preserves last sequence and credited time, a new session can restart both', { timeout: 3000 }, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { connect, errors, states, subscriptions, notify, observed } = fixture(t);
+  connect();
+  subscriptions[0].port.postMessage({ ...state, sequence: 5 });
+  await once(observed, 'example');
+  notify(available);
+  const { port } = subscriptions[1];
+  port.postMessage(state);
+  port.postMessage({ ...state, sequence: 6, gameplayMs: 0 });
+  port.postMessage({ ...state, sequence: 7, activityCompleted: true });
+  await once(observed, 'example');
+  assert.deepEqual(states.map(s => s.sequence), [5, 7]);
+  t.mock.timers.tick(35000);
+  assert.equal(errors.length, 0);
+  port.postMessage({ ...state, sessionId: 'restart', activeMs: 0, gameplayMs: 0 });
+  await once(observed, 'restart');
+  assert.deepEqual(states.map(s => s.sequence), [5, 7, 1]);
+  t.mock.timers.tick(35000);
   assert.equal(errors.length, 1);
 });

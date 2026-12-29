@@ -217,6 +217,9 @@ export default function PartnersPage() {
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Link href="/docs#player-sdk-v1" className="text-sm font-semibold text-primary underline">
+              Player SDK v1
+            </Link>
             <Link
               href="/docs"
               className="inline-flex items-center justify-center rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground hover:bg-surface-100"

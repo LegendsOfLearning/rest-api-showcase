@@ -22,7 +22,7 @@ export interface PlayerOptions {
   /** Exact final player origin, e.g. https://player.legendsoflearning.com */
   playerOrigin: string;
   onState: (state: PlayerState) => void;
-  /** A subscription failed or received no valid snapshot within 15 seconds. */
+  /** Subscription failure, initial timeout (15s), or stale state (35s). */
   onError?: (error: Error) => void;
 }
 

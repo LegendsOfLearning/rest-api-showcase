@@ -191,6 +191,55 @@ The assignment's returned `fluency_facts` describes configuration. It does not r
 
 Use two authorized synthetic learners, explicit facts and omitted-facts fallback. Check assignment creation/idempotency, individual Awakening launch, actual practice and populated result fields against the agreed definition. Successful creation, a launch shell or an empty report alone does not prove gameplay completion or adaptive/per-fact analytics. Agree additional reporting needs before promising them.
 
+## Player SDK v1
+
+Track active gameplay and progress in a single embedded mini-game. Check that your player environment supports browser events v1 before enabling this integration. Fluency and standard assignments use Awakening.
+
+Download the [JavaScript module](../public/partner-sdk/v1/index.mjs) and [TypeScript declarations](../public/partner-sdk/v1/index.d.mts). Keep both files together in your app.
+
+### Connect a game
+
+1. On your backend, create a single mini-game content assignment. Request `POST /assignments/{assignment_id}/joins` with the learner's `application_user_id` and `"target": "web"`. Return the unmodified `join_url` only to that learner.
+2. Give the iframe a title. Connect the SDK before setting its source. Configure the **final player origin** for your environment separately from the join URL.
+3. Call the returned function before replacing the iframe or leaving the page.
+
+```js
+import { connectPlayer } from "./index.mjs";
+
+export function launchGame(iframe, joinUrl, output) {
+  const disconnect = connectPlayer(iframe, {
+    playerOrigin: "https://player.legendsoflearning.com",
+    onState(state) {
+      const seconds = Math.floor(state.gameplayMs / 1000);
+      const p = state.progress;
+      const points = p ? ` · ${p.current}/${p.maximum} checkpoints` : "";
+      output.textContent = `${state.phase} · ${state.status} · ${seconds}s played${points}`;
+    },
+    onError() {
+      output.textContent = "Live activity unavailable";
+    }
+  });
+  iframe.src = joinUrl;
+  return disconnect;
+}
+```
+
+### Read a snapshot
+
+| Field | Interpretation |
+| --- | --- |
+| `sessionId`, `sequence` | Keep the latest sequence per activity session. A remount starts a new session. Gaps are allowed. |
+| `phase` | `pre-assessment`, `game`, `post-assessment` or `other` |
+| `status` | `active`, `idle`, `paused`, `hidden` or `unfocused` |
+| `gameplayMs` | Cumulative active milliseconds in the game phase |
+| `activeMs` | Cumulative active milliseconds across the activity, including assessments |
+| `progress` | `null` until reported, then `{ current, maximum }`. Checkpoints vary by game and may differ from levels. |
+| `gameCompleted`, `activityCompleted` | The game can finish before the post-assessment ends. |
+
+Replace the previous totals for the session on each update. Adding snapshots together overcounts play. The clock requires a visible, focused, unpaused player and allows 90 seconds of inactivity, including an initial grace period.
+
+The SDK receives state on a private message port. A message arriving does not imply fresh interaction. If state is unavailable, show that explicitly and keep the game playable. Use `players.entries[].activities[]` in the V3 assignment report for recorded results. Its `reported_playtime_sec` uses seconds and may differ from the live game clock.
+
 ## Continue building
 
 [Developer documentation](https://console.legendsoflearning.com/docs) has the REST reporting contract, Partner MCP setup and separate user sign-in guides. [Tools and examples](https://console.legendsoflearning.com/docs/tools-and-examples) links the Python clients, OpenAPI schemas and source repositories.

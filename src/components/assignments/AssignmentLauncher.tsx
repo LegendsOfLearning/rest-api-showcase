@@ -2249,6 +2249,12 @@ export function AssignmentLauncher({ initialType = "standard" }: { initialType?:
               {joinUrls.length} {joinUrls.length === 1 ? "student" : "students"}
             </span>
           </div>
+          {assignmentType === "content" && joinTarget === "web" && (
+            <a href="/docs#player-sdk-v1" target="_blank" rel="noopener noreferrer"
+              className="inline-block text-sm font-semibold text-primary underline">
+              Track a mini-game with Player SDK v1 ↗
+            </a>
+          )}
           <div className="divide-y divide-border/60 space-y-0">
             {joinUrls.map(({ studentId, url }) => {
               const student = students.find(

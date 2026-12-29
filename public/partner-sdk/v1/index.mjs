@@ -43,6 +43,23 @@ export function connectPlayer(iframe, { playerOrigin, onState, onError }) {
   let port;
   let timer;
   let last;
+  let waitingForFirst;
+  let warned;
+  const page = iframe.ownerDocument;
+
+  function watchState() {
+    clearTimeout(timer);
+    if (!port || !onError || warned || page.hidden ||
+        (!waitingForFirst && last?.activityCompleted)) return;
+    timer = setTimeout(() => {
+      if (page.hidden) return;
+      warned = true;
+      onError(new Error(waitingForFirst
+        ? 'No Legends player state received within 15 seconds.'
+        : 'Legends player state is stale. No update for 35 seconds.'));
+    }, waitingForFirst ? 15_000 : 35_000);
+  }
+
   function closePort() {
     clearTimeout(timer);
     port?.close();
@@ -60,10 +77,13 @@ export function connectPlayer(iframe, { playerOrigin, onState, onError }) {
       if (last?.sessionId === data.sessionId &&
           (data.sequence <= last.sequence || data.activeMs < last.activeMs ||
            data.gameplayMs < last.gameplayMs)) return;
-      clearTimeout(timer);
       // Keep a private copy so a consumer cannot change the ordering checks.
       last = { sessionId: data.sessionId, sequence: data.sequence,
-        activeMs: data.activeMs, gameplayMs: data.gameplayMs };
+        activeMs: data.activeMs, gameplayMs: data.gameplayMs,
+        activityCompleted: data.activityCompleted };
+      waitingForFirst = false;
+      warned = false;
+      watchState();
       onState(data);
     };
     try {
@@ -74,9 +94,9 @@ export function connectPlayer(iframe, { playerOrigin, onState, onError }) {
       onError?.(new Error('Could not subscribe to the Legends player.'));
       return;
     }
-    timer = setTimeout(() => {
-      if (port === port1) onError?.(new Error('No Legends player state received within 15 seconds.'));
-    }, 15_000);
+    waitingForFirst = true;
+    warned = false;
+    watchState();
   }
 
   function available(event) {
@@ -86,10 +106,12 @@ export function connectPlayer(iframe, { playerOrigin, onState, onError }) {
 
   host.addEventListener('message', available);
   iframe.addEventListener('load', subscribe);
+  page.addEventListener?.('visibilitychange', watchState);
   subscribe();
   return () => {
     host.removeEventListener('message', available);
     iframe.removeEventListener('load', subscribe);
+    page.removeEventListener?.('visibilitychange', watchState);
     closePort();
   };
 }
