@@ -45,3 +45,24 @@ test("the integration guide renders local, public SDK downloads and a stable sec
   assert.equal(request("/partner-sdk/v1/private").status, 307);
   assert.equal(request("/api/assignments").status, 307);
 });
+
+test("partner guides use two OAuth apps on the production API and check the application ID", async () => {
+  const docs = load("src/app/docs/page.tsx");
+  const guides = [
+    renderToStaticMarkup(await docs.default()),
+    ...["README.md", "public/partner-sdk/v1/README.md", "public/partner-api-node/v1/README.md"]
+      .map(file => readFileSync(file, "utf8")),
+  ];
+  for (const guide of guides) {
+    assert.doesNotMatch(guide, /staging|smartlittlecookies|sandbox/i);
+    assert.match(guide, /https:\/\/api\.legendsoflearning\.com\/api\/v3/);
+    assert.match(guide, /separate OAuth applications/i);
+    assert.match(guide, /test app/i);
+    assert.match(guide, /live (app|learners)/i);
+    assert.match(guide, /GET \/applications\/me/);
+    assert.match(guide, /expected application ID/i);
+  }
+  assert.match(guides[0], /login\?environment=production/);
+  assert.match(guides[3], /environment: 'production'/);
+  assert.match(guides[3], /app\.id !== Number\(process\.env\.LEGENDS_APPLICATION_ID\)/);
+});
