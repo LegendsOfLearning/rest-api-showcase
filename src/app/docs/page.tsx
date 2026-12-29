@@ -21,7 +21,7 @@ export default async function DocsPage() {
       <article className="api-docs rounded-xl border border-border bg-surface p-6 sm:p-8">
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
           a: ({ href, children }) => {
-            const download = href?.match(/^\.\.\/public(\/partner-sdk\/v1\/index\.(?:mjs|d\.mts))$/);
+            const download = href?.match(/^\.\.\/public(\/(?:partner-sdk|partner-api-node)\/v1\/index\.(?:mjs|d\.mts))$/);
             return download
               ? <a href={download[1]} download>{children}</a>
               : <a href={href}>{children}</a>;

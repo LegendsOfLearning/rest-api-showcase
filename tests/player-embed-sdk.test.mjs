@@ -98,6 +98,9 @@ test('drops malformed, duplicate, out-of-order and regressing snapshots', { time
 test('reconnects on availability and load, closes old ports and tears down listeners', { timeout: 3000 }, async t => {
   const { iframe, host, notify, subscriptions, connect, states, observed } = fixture(t);
   const disconnect = connect();
+  // Node 22 does not keep the loop alive for a MessagePort close listener.
+  // Reference each peer while waiting for its asynchronous close event.
+  subscriptions[0].port.ref();
   const closed = once(subscriptions[0].port, 'close');
   notify(available);
   await closed;
@@ -106,6 +109,7 @@ test('reconnects on availability and load, closes old ports and tears down liste
   subscriptions[2].port.postMessage(state);
   await once(observed, 'example');
   assert.equal(states.length, 1);
+  subscriptions[2].port.ref();
   const lastClosed = once(subscriptions[2].port, 'close');
   disconnect();
   disconnect();

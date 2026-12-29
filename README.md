@@ -162,3 +162,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+### Server SDK
+
+The [Node.js client](public/partner-api-node/v1/README.md) handles OAuth client credentials, application identity, web joins and assignment results. Run `node scripts/check-partner-api.mjs` to compare the SDK operations with the public staging and production OpenAPI schemas.

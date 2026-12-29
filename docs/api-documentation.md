@@ -197,6 +197,10 @@ Track active gameplay and progress in a single embedded mini-game. Check that yo
 
 Download the [JavaScript module](../public/partner-sdk/v1/index.mjs) and [TypeScript declarations](../public/partner-sdk/v1/index.d.mts). Keep both files together in your app.
 
+### Server client
+
+Download the [Node.js module](../public/partner-api-node/v1/index.mjs) and [server declarations](../public/partner-api-node/v1/index.d.mts) into a separate server directory. The Node client uses OAuth client credentials. Keep the client secret and the access token on the server. Pass only the temporary join URL to the authorized learner. See the [combined walkthrough](https://console.legendsoflearning.com/docs/player-sdk).
+
 ### Connect a game
 
 1. On your backend, create a single mini-game content assignment. Request `POST /assignments/{assignment_id}/joins` with the learner's `application_user_id` and `"target": "web"`. Return the unmodified `join_url` only to that learner.
