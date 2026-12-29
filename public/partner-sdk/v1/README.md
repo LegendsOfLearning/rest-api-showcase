@@ -1,0 +1,29 @@
+# Legends Player Embed v1
+
+Use this browser module with a single-game Partner API v3 web assignment. Keep your API credentials on your server. Copy `index.mjs` and `index.d.mts` together into your app. No build or dependencies are required.
+
+Mount the iframe first. Connect once per iframe and call the returned function before removing it.
+
+```js
+import { connectPlayer } from './index.mjs';
+
+const frame = document.querySelector('#game');
+const disconnect = connectPlayer(frame, {
+  playerOrigin: 'https://player.legendsoflearning.com',
+  onState(state) {
+    document.querySelector('#game-time').textContent =
+      Math.floor(state.gameplayMs / 1000) + ' s';
+  },
+  onError(error) {
+    document.querySelector('#game-time').textContent = error.message;
+  },
+});
+frame.src = joinUrl; // Web join URL supplied by your server.
+// On teardown, call disconnect().
+```
+
+Use the final player origin even when the join URL redirects. The SDK transfers a private message port to that origin. It retries on frame load or a verified player availability message. A failed subscription or a 15-second wait for the first valid snapshot triggers `onError`. A late snapshot can still arrive. Treat missing data as unknown.
+
+Snapshots arrive on subscription, changes and roughly every ten seconds. Keep the latest values for each `sessionId`. Adding snapshots double-counts time. `activeMs` includes assessments. `gameplayMs` counts only the game phase. The clock requires a visible, focused, unpaused player and allows up to 90 seconds after launch or recent interaction. Time estimates cannot prove attention.
+
+`progress` may be null. Its units are game checkpoints, which can differ from levels. `gameCompleted` covers the play stage. `activityCompleted` covers the full step including applicable assessments. For the complete shape, see [PlayerState](./index.d.mts).

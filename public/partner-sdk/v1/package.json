@@ -1,0 +1,15 @@
+{
+  "name": "@legendsoflearning/player-embed",
+  "version": "1.0.0",
+  "description": "Browser client for Legends of Learning Partner API v3 web player events",
+  "type": "module",
+  "sideEffects": false,
+  "license": "MIT",
+  "types": "./index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "import": "./index.mjs"
+    }
+  }
+}
