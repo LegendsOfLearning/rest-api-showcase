@@ -217,6 +217,9 @@ export default function PartnersPage() {
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Link href="/docs#assignment-sessions" className="text-sm font-semibold text-primary underline">
+              Assignment sessions
+            </Link>
             <Link href="/docs#player-sdk-v1" className="text-sm font-semibold text-primary underline">
               Player SDK v1
             </Link>

@@ -66,3 +66,26 @@ test("partner guides use two OAuth apps on the production API and check the appl
   assert.match(guides[3], /environment: 'production'/);
   assert.match(guides[3], /app\.id !== Number\(process\.env\.LEGENDS_APPLICATION_ID\)/);
 });
+
+test("session monitoring starts on the server and leaves browser tracking optional", async () => {
+  const docs = load("src/app/docs/page.tsx");
+  const html = renderToStaticMarkup(await docs.default());
+  assert.match(html, /id="assignment-sessions"/);
+  assert.match(html, /href="#assignment-sessions"/);
+  assert.ok(html.indexOf("getAssignmentSessions") < html.indexOf("connectPlayer"));
+  assert.match(html, /GET \/api\/v3\/assignments\/\{id\}\/sessions/);
+  assert.match(html, /assignments:read/);
+  assert.match(html, /gameplay_ms/);
+  assert.match(html, /activity_completed/);
+  assert.match(html, /verifySessionWebhook/);
+  assert.match(html, /partner-rest-api#session-webhooks/);
+  assert.match(html, /session\.started/);
+  assert.match(html, /game\.completed/);
+  assert.match(html, /activity\.completed/);
+  for (const file of ["index.mjs", "index.d.mts"]) {
+    const path = "/partner-api-node/v1/" + file;
+    assert.ok(html.includes('href="' + path + '" download'));
+    assert.match(readFileSync("public" + path, "utf8"), /getAssignmentSessions/);
+    assert.doesNotMatch(readFileSync("public/partner-sdk/v1/" + file, "utf8"), /getAssignmentSessions/);
+  }
+});

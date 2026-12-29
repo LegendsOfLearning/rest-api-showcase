@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPartnerClient, PartnerApiError } from '../public/partner-api-node/v1/index.mjs';
+import { createHmac } from 'node:crypto';
+import { createPartnerClient, PartnerApiError, verifySessionWebhook } from '../public/partner-api-node/v1/index.mjs';
 
 const staging = 'https://api.smartlittlecookies.com/api/v3';
 const options = { environment: 'staging', clientId: 'fixture', clientSecret: 'test & + only' };
@@ -92,4 +93,120 @@ test('invalid token metadata and transport failures are sanitized and do not poi
   }
   assert.deepEqual(await api.getApplication(), app);
   assert.equal(calls.length, 5);
+});
+
+const session = {
+  session_id: '9ee5a006-7721-4cb0-8df9-3968f793b76c', application_user_id: 'learner + &?é',
+  activity_id: 5, sequence: 4, phase: 'game', status: 'active',
+  active_ms: 64000, gameplay_ms: 31000, progress: { current: 2, maximum: 8 },
+  game_completed: false, activity_completed: false,
+  last_seen_at: '2026-12-28T09:15:25Z', stale: false,
+};
+const sessions = { entries: [session], page: 1, page_size: 20, total_entries: 1, total_pages: 1 };
+
+test('assignment sessions filter the learner safely and preserve cumulative counters across stale reads', async t => {
+  const stale = { ...sessions, entries: [{ ...session, stale: true, status: 'unknown' }] };
+  const calls = mockApi(t, token, sessions, stale);
+  const api = createPartnerClient(options);
+  const filter = { applicationUserId: session.application_user_id };
+  assert.deepEqual(await api.getAssignmentSessions(42, filter), sessions);
+  assert.deepEqual(await api.getAssignmentSessions(42, filter), stale);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1].url, staging + '/assignments/42/sessions?application_user_id=learner+%2B+%26%3F%C3%A9&page=1&page_size=20');
+  assert.equal(calls[1].method, 'GET');
+  assert.equal(calls[1].body, undefined);
+  assert.equal(calls[1].headers.Authorization, 'Bearer test-access');
+});
+
+test('an unfiltered read can return multiple learners, assessment phases and an empty next page', async t => {
+  const rows = [
+    { ...session, phase: 'pre-assessment', progress: null, gameplay_ms: 0 },
+    { ...session, session_id: 'b00ee6c6-a157-43d0-8760-cb403655a710', application_user_id: 'another',
+      phase: 'post-assessment', game_completed: true, activity_completed: false, status: 'paused' },
+  ];
+  const first = { ...sessions, entries: rows, page_size: 2, total_entries: 2 };
+  const next = { ...first, entries: [], page: 2 };
+  const calls = mockApi(t, token, first, next);
+  const api = createPartnerClient(options);
+  assert.deepEqual(await api.getAssignmentSessions(42, { pageSize: 2 }), first);
+  assert.deepEqual(await api.getAssignmentSessions(42, { pageSize: 2, page: 2 }), next);
+  assert.equal(calls[2].url, staging + '/assignments/42/sessions?page=2&page_size=2');
+});
+
+test('invalid session filters and page limits fail before requesting a token', async t => {
+  const calls = mockApi(t);
+  const api = createPartnerClient(options);
+  for (const filter of ['learner', { application_user_id: 'learner' }, { applicationUserId: undefined },
+    { applicationUserId: ' ' }, { applicationUserId: null },
+    { applicationUserId: 'é'.repeat(256) }, { pageSize: 0 }, { pageSize: 101 }, { page: 2147483648 }]) {
+    await assert.rejects(api.getAssignmentSessions(42, filter), TypeError);
+  }
+  await assert.rejects(api.getAssignmentSessions('42/joins'), TypeError);
+  await assert.rejects(api.getAssignmentSessions(2147483648), TypeError);
+  assert.equal(calls.length, 0);
+});
+
+test('no learner records escape through a bad filter, malformed response or permission error', async t => {
+  const wrongUser = { ...sessions, entries: [{ ...session, application_user_id: 'another' }] };
+  const badClock = { ...sessions, entries: [{ ...session, gameplay_ms: 64001 }] };
+  const badStatus = { ...sessions, entries: [{ ...session, stale: true, status: 'active' }] };
+  const sensitive = session.application_user_id;
+  const calls = mockApi(t, token, wrongUser, badClock, badStatus, {}, new Response(sensitive, { status: 403 }));
+  const api = createPartnerClient(options);
+  for (const status of [undefined, undefined, undefined, undefined, 403]) {
+    await assert.rejects(api.getAssignmentSessions(42, { applicationUserId: sensitive }),
+      error => error instanceof PartnerApiError && error.status === status &&
+        !error.message.includes(sensitive) && !error.message.includes('http:') && !error.message.includes('https:'));
+  }
+  assert.equal(calls.length, 6);
+});
+
+const webhook = {
+  id: '508a93cd-7fa4-47e4-9752-107b02065f12', version: 1, type: 'session.started',
+  assignment_id: 42, created_at: '2026-12-28T09:15:26.123456Z', session,
+};
+const secret = 'mock-signing-key-only-for-test-data';
+const timestamp = 1798572000;
+function signed(body, at = timestamp, key = secret) {
+  const digest = createHmac('sha256', key).update(String(at) + '.').update(body).digest('hex');
+  return { 'X-Legends-Timestamp': String(at), 'X-Legends-Signature': 'v1=' + digest };
+}
+
+test('verifies each event using exact bytes and Node or Web headers, leaving deduplication to the receiver', t => {
+  t.mock.method(Date, 'now', () => timestamp * 1000);
+  for (const type of ['session.started', 'game.completed', 'activity.completed']) {
+    const event = { ...webhook, type, session: { ...session, game_completed: type !== 'session.started',
+      activity_completed: type === 'activity.completed' } };
+    const body = JSON.stringify(event, null, 2);
+    const headers = signed(body, timestamp - 300);
+    assert.deepEqual(verifySessionWebhook(Buffer.from(body), headers, secret), event);
+    assert.deepEqual(verifySessionWebhook(body, new Headers(headers), secret), event);
+    assert.deepEqual(verifySessionWebhook(new TextEncoder().encode(body), signed(body, timestamp + 300), secret), event);
+  }
+});
+
+test('rejects expired, ambiguous, modified and malformed deliveries without returning private content', t => {
+  t.mock.method(Date, 'now', () => timestamp * 1000);
+  const body = JSON.stringify(webhook);
+  const headers = signed(body);
+  function rejected(raw, metadata, key = secret) {
+    assert.throws(() => verifySessionWebhook(raw, metadata, key),
+      error => error.message === 'Invalid session webhook.' && error.cause === undefined);
+  }
+  rejected(body, signed(body, timestamp - 301));
+  rejected(body, signed(body, timestamp + 301));
+  rejected(body + ' ', headers);
+  rejected(body, signed(body, timestamp, secret + 'wrong'));
+  rejected(body, signed(body, timestamp, 'short'), 'short');
+  rejected(body, {});
+  rejected(body, { ...headers, 'x-legends-timestamp': String(timestamp) });
+  rejected(body, { ...headers, 'X-Legends-Signature': 'v1=abc' });
+  rejected(body, { ...headers, 'X-Legends-Timestamp': [String(timestamp)] });
+  rejected(webhook, headers);
+  rejected('invalid JSON', signed('invalid JSON'));
+  for (const change of [{ id: 'invalid' }, { type: 'other' }, { version: 2 }, { assignment_id: null },
+    { created_at: 'invalid' }, { session: { ...session, gameplay_ms: -1 } }]) {
+    const raw = JSON.stringify({ ...webhook, ...change });
+    rejected(raw, signed(raw));
+  }
 });

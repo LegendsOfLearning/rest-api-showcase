@@ -67,6 +67,8 @@ Open the returned `join_url` unchanged for that learner. The link expires after 
 
 Use Awakening for fluency and standard activities. Supported content also accepts `web`. See [identity and launch](https://console.legendsoflearning.com/docs/partner-rest-api#identity-and-launch) for standalone login links and iframe setup.
 
+For single-game web launches, [monitor sessions on your server](#assignment-sessions). Add the [browser SDK](#player-sdk-v1) if you want to show updates next to the iframe.
+
 ## 5. Read results after practice
 
 Call `GET /assignments/{id}?view=player&page=1&page_size=10&include=activities,players`.
@@ -93,7 +95,7 @@ For read-only access, restrict the application’s grants. Requesting a narrower
 | `GET /content`, `GET /content/{id}` | `content:read` |
 | `GET /content/{id}/reviews` | `content_reviews:read` |
 | `POST /searches` | `searches:write` |
-| `GET /assignments`, `GET /assignments/{id}`, `GET /students/{application_user_id}`, `GET /standards/{id}` | `assignments:read` |
+| `GET /assignments`, `GET /assignments/{id}`, `GET /assignments/{id}/sessions`, `GET /students/{application_user_id}`, `GET /standards/{id}` | `assignments:read` |
 | `POST /assignments` | `assignments:write` |
 | `POST /assignments/{id}/joins`, `POST /content_links`, `DELETE /content_links/{token}` | `assignment_joins:write` |
 
@@ -207,17 +209,67 @@ The separate `by_player` aggregate can return several rows per learner. For broa
 2. Give two authorized synthetic learners individual links. Have them complete practice in Awakening.
 3. Check each learner’s answer counts, recorded time and completion timestamp before using the report in a gradebook.
 
-## Player SDK v1
+## Assignment sessions
 
-Track time and progress for one embedded mini-game. Check that the test app receives browser events before switching to the live app. Fluency and standard assignments launch in Awakening.
+Read a learner’s latest gameplay time, progress and completion from your server. Check [production OpenAPI](https://api.legendsoflearning.com/api/v3/docs/openapi) for `GET /v3/assignments/{id}/sessions` before enabling this feature. If the route is unavailable, use the assignment report for recorded results.
 
-Download the [JavaScript module](../public/partner-sdk/v1/index.mjs) and [TypeScript declarations](../public/partner-sdk/v1/index.d.mts). Keep both files together in your app.
+With `assignments:read`, request one learner’s sessions for a web game. Use the learner ID mapped to the signed-in user on your server.
 
-### Server client
+```http
+GET /api/v3/assignments/{id}/sessions?application_user_id=partner-test-student-001&page=1&page_size=20
+```
+
+Omit `application_user_id` only when the viewer can access the whole assignment. The response includes `entries`, `page`, `page_size`, `total_entries` and `total_pages`. Request up to 100 rows per page. A session stays visible for 24 hours after its last update.
+
+### Node.js client 1.1.0
 
 Save the [Node.js module](../public/partner-api-node/v1/index.mjs) and [server declarations](../public/partner-api-node/v1/index.d.mts) in a separate directory on your server. Set `environment: "production"` for both apps.
 
 Check that `(await api.getApplication()).id` matches the expected application ID before issuing a join. Keep the client secret and access token on your server. See the [combined walkthrough](https://console.legendsoflearning.com/docs/player-sdk).
+
+```js
+const page = await api.getAssignmentSessions(assignmentId, {
+  applicationUserId,
+  page: 1,
+  pageSize: 20,
+});
+```
+
+| Scenario | What to show |
+| --- | --- |
+| The learner took a pre-assessment | `active_ms` includes assessment time. Use `gameplay_ms` for active time in the game phase, including loading. |
+| The learner left the game open | Show the current `status`. Each response replaces the previous totals for that `session_id`. |
+| Updates stopped | An incomplete session becomes `stale` after 35 seconds without an update. Show “Status unavailable” when `status` is `unknown`. Keep the totals and display `last_seen_at`. |
+| The game reports checkpoints | Show `progress.current` out of `progress.maximum`. A null value means the game has yet to report progress. |
+| The game ended before the post-assessment | `game_completed` can be true while `activity_completed` is false. |
+| The session list is empty | Show “No recent sessions”. Check the assignment report for earlier results. |
+
+Use `session_id` and `sequence` to avoid counting a snapshot twice. A later read with the same sequence can still change `stale` and `status`.
+
+### Event webhooks
+
+Request [webhook setup](https://console.legendsoflearning.com/docs/partner-rest-api#session-webhooks) for each OAuth app. Provide an HTTPS endpoint on port 443 with no query string, credentials or redirect. Exchange a signing secret of at least 32 bytes for each app through a secure channel.
+
+Expect a JSON POST with `id`, `version: 1`, `type`, `created_at`, `assignment_id` and a `session` snapshot. The event types are `session.started`, `game.completed` and `activity.completed`. A game and its activity can complete together and produce two distinct event IDs.
+
+Verify the request before parsing JSON. In a Node.js handler that receives a Web Request, read the raw bytes once.
+
+```js
+import { verifySessionWebhook } from "./index.mjs";
+
+const rawBody = new Uint8Array(await request.arrayBuffer());
+const event = verifySessionWebhook(rawBody, request.headers, signingSecret);
+```
+
+The helper checks the signature, event fields and a five-minute timestamp window. Reject invalid requests when verification throws. Save each verified event once by `id` and return a 2xx response promptly. Deliveries may arrive out of order. Failed deliveries can receive up to eight attempts in total.
+
+Use the sessions endpoint to reconcile current state after a missed or delayed event.
+
+## Player SDK v1
+
+Use this optional browser module to display time and progress beside an embedded mini-game. Check that the test app receives browser events before switching to the live app. Fluency and standard assignments launch in Awakening.
+
+Download the [JavaScript module](../public/partner-sdk/v1/index.mjs) and [TypeScript declarations](../public/partner-sdk/v1/index.d.mts). Keep both files together in your browser app.
 
 ### Connect a game
 
