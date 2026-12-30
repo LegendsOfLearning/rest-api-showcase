@@ -92,3 +92,9 @@ The client sends credentials to `POST /api/v3/oauth2/token`. Concurrent calls sh
 Requests time out after 20 seconds. The client leaves retries to you. A timed-out join may have succeeded. Check `PartnerApiError.status` for an HTTP status when available.
 
 See [production Swagger](https://api.legendsoflearning.com/api/v3/docs/swagger-ui) for scopes and request schemas.
+
+### Multiple windows
+
+One player load creates one `session_id`. A reload can start a new session for the same learner and assignment. Separate devices can overlap. Keep the highest sequence for each ID and show separate timers. Adding those timers can overstate the time one learner spent playing.
+
+Check `activity_completed` before displaying live status. An event ID identifies a delivery across retries. A new session can observe a previously completed game and emit a new event. For one reward per assignment activity, key the reward by your application, learner, assignment and activity.

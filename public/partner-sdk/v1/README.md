@@ -50,3 +50,7 @@ The SDK transfers a private message port to the player origin. It tries again wh
 Show “Live activity unavailable” if `onError` fires. This can happen when the subscription fails, the first valid snapshot takes longer than 15 seconds or updates stop for 35 seconds during an activity. Show one warning per gap. Replace it with the next valid snapshot.
 
 Timers pause while the parent page is hidden and restart when it becomes visible. Stale warnings stop when the activity finishes or you disconnect.
+
+### Reloads and reconnects
+
+The browser `sessionId` matches V3 `session_id` for this player load. A reconnect may reuse that ID. A reload may start a new one. Keep the highest sequence per ID and check completion before displaying a live status. Separate devices can overlap. Leave the player mounted while it saves the result.

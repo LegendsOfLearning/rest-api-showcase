@@ -13,6 +13,17 @@ function integer(value) {
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 
+function validOptions(options, keys) {
+  return Object.prototype.toString.call(options) === '[object Object]' &&
+    Object.keys(options).every(key => keys.includes(key));
+}
+
+function validPage(data, pageKey, page, pageSize) {
+  return Array.isArray(data?.entries) && data.entries.length <= pageSize &&
+    data[pageKey] === page && data.page_size === pageSize &&
+    count(data.total_entries) && data.total_pages === Math.ceil(data.total_entries / pageSize);
+}
+
 const uuid = value => typeof value === 'string' &&
   /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 const utcDate = value => typeof value === 'string' &&
@@ -61,7 +72,9 @@ export function verifySessionWebhook(rawBody, headers, secret) {
     const event = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (event?.version !== 1 || !uuid(event.id) || !utcDate(event.created_at) ||
         !['session.started', 'game.completed', 'activity.completed'].includes(event.type) ||
-        !count(event.assignment_id) || event.assignment_id < 1 || !validSession(event.session)) {
+        !count(event.assignment_id) || event.assignment_id < 1 || !validSession(event.session) ||
+        (event.type === 'game.completed' && !event.session.game_completed) ||
+        (event.type === 'activity.completed' && !event.session.activity_completed)) {
       throw invalid();
     }
     return event;
@@ -94,9 +107,9 @@ export function createPartnerClient({ environment, clientId, clientSecret }) {
   let cached;
   let pending;
 
-  async function request(path, body, bearer) {
+  async function request(path, body, grant) {
     const headers = { Accept: 'application/json' };
-    if (bearer) headers.Authorization = 'Bearer ' + bearer;
+    if (grant) headers.Authorization = 'Bearer ' + grant.token;
     if (body) headers['Content-Type'] = body instanceof URLSearchParams
       ? 'application/x-www-form-urlencoded' : 'application/json';
     let response;
@@ -110,8 +123,9 @@ export function createPartnerClient({ environment, clientId, clientSecret }) {
       throw new PartnerApiError();
     }
     if (!response.ok) {
-      if (response.status === 401 && bearer && cached?.token === bearer) cached = undefined;
-      await response.body?.cancel().catch(() => {});
+      // A delayed response belongs to the grant used for this request.
+      if (response.status === 401 && grant === cached) cached = undefined;
+      void response.body?.cancel().catch(() => {});
       throw new PartnerApiError(response.status);
     }
     try {
@@ -131,8 +145,10 @@ export function createPartnerClient({ environment, clientId, clientSecret }) {
       throw new PartnerApiError();
     }
     const lifetime = auth.expires_in * 1000;
-    cached = { token: auth.access_token, deadline: start + lifetime - Math.min(30_000, lifetime / 10) };
-    return cached.token;
+    const expiresAt = start + lifetime;
+    if (!Number.isSafeInteger(expiresAt) || Date.now() >= expiresAt) throw new PartnerApiError();
+    cached = { token: auth.access_token, deadline: expiresAt - Math.min(30_000, lifetime / 10) };
+    return cached;
   }
 
   async function call(path, body) {
@@ -140,7 +156,7 @@ export function createPartnerClient({ environment, clientId, clientSecret }) {
       pending ??= authenticate().finally(() => { pending = undefined; });
       return request(path, body, await pending);
     }
-    return request(path, body, cached.token);
+    return request(path, body, cached);
   }
 
   return {
@@ -168,8 +184,7 @@ export function createPartnerClient({ environment, clientId, clientSecret }) {
 
     async getAssignmentSessions(assignmentId, options = {}) {
       // A misspelled or unresolved learner filter must never request every learner.
-      if (!options || typeof options !== 'object' || Array.isArray(options) ||
-          Object.keys(options).some(key => !['applicationUserId', 'page', 'pageSize'].includes(key))) {
+      if (!validOptions(options, ['applicationUserId', 'page', 'pageSize'])) {
         throw new TypeError('Use applicationUserId, page and pageSize for session options.');
       }
       const { applicationUserId, page = 1, pageSize = 20 } = options;
@@ -186,18 +201,30 @@ export function createPartnerClient({ environment, clientId, clientSecret }) {
       query.set('page', String(page));
       query.set('page_size', String(pageSize));
       const data = await call(`/assignments/${assignmentId}/sessions?${query}`);
-      if (!Array.isArray(data?.entries) || data.page !== page || data.page_size !== pageSize ||
-          !count(data.total_entries) || !count(data.total_pages) ||
+      if (!validPage(data, 'page', page, pageSize) ||
           !data.entries.every(row => validSession(row, applicationUserId))) {
         throw new PartnerApiError();
       }
       return data;
     },
 
-    async getAssignmentReport(assignmentId, { page = 1, pageSize = 20 } = {}) {
+    async getAssignmentReport(assignmentId, options = {}) {
+      if (!validOptions(options, ['page', 'pageSize'])) {
+        throw new TypeError('Use page and pageSize for report options.');
+      }
+      const { page = 1, pageSize = 20 } = options;
       const query = `view=player&include=activities,players&page=${integer(page)}&page_size=${integer(pageSize)}`;
       const report = await call(`/assignments/${integer(assignmentId)}?${query}`);
-      if (!Array.isArray(report?.players?.entries)) throw new PartnerApiError();
+      const players = report?.players;
+      if (!Array.isArray(players?.entries) ||
+          !players.entries.every(row => nonempty(row?.id) && Array.isArray(row.activities))) {
+        throw new PartnerApiError();
+      }
+      // Keep accepting empty reports without pagination metadata.
+      const paginated = ['page_number', 'page_size', 'total_entries', 'total_pages'].some(key => key in players);
+      if ((players.entries.length || paginated) && !validPage(players, 'page_number', page, pageSize)) {
+        throw new PartnerApiError();
+      }
       return report;
     },
   };

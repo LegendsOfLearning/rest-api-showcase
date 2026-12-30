@@ -1,11 +1,13 @@
 {
   "name": "@legendsoflearning/partner-api-node",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Server-only Partner API v3 client for Legends of Learning",
   "type": "module",
   "sideEffects": false,
   "license": "MIT",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "types": "./index.d.mts",
   "exports": {
     ".": {
