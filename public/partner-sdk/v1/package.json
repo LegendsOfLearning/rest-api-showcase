@@ -1,6 +1,6 @@
 {
   "name": "@legendsoflearning/player-embed",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Browser client for Legends of Learning Partner API v3 web player events",
   "type": "module",
   "sideEffects": false,

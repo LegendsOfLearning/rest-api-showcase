@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
     if (input.action === 'launch' && !reuse) {
       const assignments = await demoApi('/assignments?page=1&page_size=1');
       if (typeof assignments.total_entries !== 'number' || assignments.total_entries >= 500) return reply({ message: 'The demo has reached its capacity. Please contact the Legends API team.' }, session, 429);
-      const limit = await demoApi('/users?role=student&page=201&page_size=1');
+      const limit = await demoApi('/users?role=student&page=200&page_size=1');
       if (!Array.isArray(limit) || limit.length) return reply({ message: 'The demo has reached its capacity. Please contact the Legends API team.' }, session, 429);
     }
     // Set identities first, using idempotent user upserts; no emails or real learner data.

@@ -1,5 +1,6 @@
 const channel = 'legends.player';
 const version = 1;
+const sessionLimit = 16;
 const phases = ['pre-assessment', 'game', 'post-assessment', 'other'];
 const statuses = ['active', 'idle', 'hidden', 'unfocused', 'paused'];
 const count = n => Number.isSafeInteger(n) && n >= 0;
@@ -42,16 +43,19 @@ export function connectPlayer(iframe, { playerOrigin, onState, onError }) {
 
   let port;
   let timer;
-  let last;
+  // Browser history can restore a previous activity after a different one.
+  const recent = new Map();
+  let completed;
+  let target;
   let waitingForFirst;
   let warned;
   const page = iframe.ownerDocument;
 
   function watchState() {
     clearTimeout(timer);
-    if (!port || !onError || warned || page.hidden ||
-        (!waitingForFirst && last?.activityCompleted)) return;
+    if (!port || !onError || warned || page.hidden || completed) return;
     timer = setTimeout(() => {
+      if (target !== iframe.contentWindow) return closePort();
       if (page.hidden) return;
       warned = true;
       onError(new Error(waitingForFirst
@@ -64,23 +68,29 @@ export function connectPlayer(iframe, { playerOrigin, onState, onError }) {
     clearTimeout(timer);
     port?.close();
     port = undefined;
+    target = undefined;
   }
 
   function subscribe() {
     closePort();
-    const target = iframe.contentWindow;
+    target = iframe.contentWindow;
     if (!target) return;
     const { port1, port2 } = new MessageChannel();
     port = port1;
     port1.onmessage = ({ data }) => {
-      if (port !== port1 || !validState(data)) return;
-      if (last?.sessionId === data.sessionId &&
+      if (port !== port1) return;
+      if (target !== iframe.contentWindow) return closePort();
+      if (!validState(data)) return;
+      const last = recent.get(data.sessionId);
+      if (last &&
           (data.sequence <= last.sequence || data.activeMs < last.activeMs ||
            data.gameplayMs < last.gameplayMs)) return;
-      // Keep a private copy so a consumer cannot change the ordering checks.
-      last = { sessionId: data.sessionId, sequence: data.sequence,
-        activeMs: data.activeMs, gameplayMs: data.gameplayMs,
-        activityCompleted: data.activityCompleted };
+      // Save only the ordering fields, independently of consumer mutations.
+      const { sessionId, sequence, activeMs, gameplayMs } = data;
+      recent.delete(sessionId);
+      recent.set(sessionId, { sequence, activeMs, gameplayMs });
+      if (recent.size > sessionLimit) recent.delete(recent.keys().next().value);
+      completed = data.activityCompleted;
       waitingForFirst = false;
       warned = false;
       watchState();
@@ -94,6 +104,7 @@ export function connectPlayer(iframe, { playerOrigin, onState, onError }) {
       onError?.(new Error('Could not subscribe to the Legends player.'));
       return;
     }
+    completed = false;
     waitingForFirst = true;
     warned = false;
     watchState();
@@ -104,14 +115,29 @@ export function connectPlayer(iframe, { playerOrigin, onState, onError }) {
         message(event.data, 'available', 3)) subscribe();
   }
 
-  host.addEventListener('message', available);
-  iframe.addEventListener('load', subscribe);
-  page.addEventListener?.('visibilitychange', watchState);
-  subscribe();
-  return () => {
+  function restore(event) {
+    // A browser history restore can resume the page without loading the iframe.
+    if (event.persisted) subscribe();
+  }
+
+  function disconnect() {
     host.removeEventListener('message', available);
+    host.removeEventListener('pageshow', restore);
     iframe.removeEventListener('load', subscribe);
     page.removeEventListener?.('visibilitychange', watchState);
+    recent.clear();
     closePort();
-  };
+  }
+
+  try {
+    host.addEventListener('message', available);
+    host.addEventListener('pageshow', restore);
+    iframe.addEventListener('load', subscribe);
+    page.addEventListener?.('visibilitychange', watchState);
+    subscribe();
+  } catch (error) {
+    disconnect();
+    throw error;
+  }
+  return disconnect;
 }
