@@ -35,9 +35,55 @@ export interface AssignmentReport {
   by_player: unknown[];
 }
 
+export interface AssignmentSession {
+  session_id: string;
+  application_user_id: string;
+  activity_id: number;
+  sequence: number;
+  phase: 'pre-assessment' | 'game' | 'post-assessment' | 'other';
+  status: 'active' | 'idle' | 'hidden' | 'unfocused' | 'paused' | 'unknown';
+  active_ms: number;
+  gameplay_ms: number;
+  progress: { current: number; maximum: number } | null;
+  game_completed: boolean;
+  activity_completed: boolean;
+  last_seen_at: string;
+  stale: boolean;
+}
+
+export interface SessionWebhook {
+  id: string;
+  version: 1;
+  type: 'session.started' | 'game.completed' | 'activity.completed';
+  created_at: string;
+  assignment_id: number;
+  session: AssignmentSession;
+}
+
+/** Checks the raw signed body, timestamp and event. Throws on failure. Deduplicate by id. */
+export function verifySessionWebhook(
+  rawBody: string | Uint8Array,
+  headers: { get(name: string): string | null } | Readonly<Record<string, string | string[] | undefined>>,
+  secret: string,
+): SessionWebhook;
+
+export interface AssignmentSessions {
+  entries: AssignmentSession[];
+  page: number;
+  page_size: number;
+  total_entries: number;
+  total_pages: number;
+}
+
 export interface PartnerClient {
   getApplication(): Promise<PartnerApplication>;
   createJoin(assignmentId: number, applicationUserId: string): Promise<{ join_url: string }>;
+  /** Server-side session snapshots. Requires assignments:read. */
+  getAssignmentSessions(assignmentId: number, options?: {
+    applicationUserId?: string;
+    page?: number;
+    pageSize?: number;
+  }): Promise<AssignmentSessions>;
   getAssignmentReport(assignmentId: number, options?: { page?: number; pageSize?: number }): Promise<AssignmentReport>;
 }
 

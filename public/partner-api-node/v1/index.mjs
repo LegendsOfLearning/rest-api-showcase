@@ -1,3 +1,6 @@
+import { Buffer } from 'node:buffer';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
 // Server-only entry point. Credentials, access tokens and refresh state are per client.
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 
@@ -6,6 +9,66 @@ function integer(value) {
     throw new TypeError('Assignment ID, page and pageSize must be positive integers.');
   }
   return value;
+}
+
+const count = n => Number.isSafeInteger(n) && n >= 0;
+
+const uuid = value => typeof value === 'string' &&
+  /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+const utcDate = value => typeof value === 'string' &&
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|\+00:00)$/.test(value) &&
+  Number.isFinite(Date.parse(value));
+
+function validSession(row, applicationUserId) {
+  const progress = row?.progress;
+  return uuid(row?.session_id) && nonempty(row.application_user_id) &&
+    (applicationUserId === undefined || row.application_user_id === applicationUserId) &&
+    count(row.activity_id) && row.activity_id > 0 && count(row.sequence) && row.sequence > 0 &&
+    ['pre-assessment', 'game', 'post-assessment', 'other'].includes(row.phase) &&
+    typeof row.stale === 'boolean' &&
+    (row.stale ? row.status === 'unknown' :
+      ['active', 'idle', 'hidden', 'unfocused', 'paused'].includes(row.status)) &&
+    count(row.active_ms) && count(row.gameplay_ms) && row.gameplay_ms <= row.active_ms &&
+    (progress === null || (count(progress?.current) && count(progress.maximum) &&
+      progress.maximum > 0 && progress.current <= progress.maximum)) &&
+    typeof row.game_completed === 'boolean' && typeof row.activity_completed === 'boolean' &&
+    utcDate(row.last_seen_at);
+}
+
+function header(headers, name) {
+  if (typeof headers?.get === 'function') return headers.get(name);
+  const keys = Object.keys(headers).filter(key => key.toLowerCase() === name);
+  if (keys.length === 1) return headers[keys[0]];
+}
+
+// Use the received bytes before JSON middleware transforms them. Callers store
+// event IDs for deduplication across processes and retries.
+export function verifySessionWebhook(rawBody, headers, secret) {
+  const invalid = () => new Error('Invalid session webhook.');
+  try {
+    const timestamp = header(headers, 'x-legends-timestamp');
+    const signature = header(headers, 'x-legends-signature');
+    if (!nonempty(secret) || Buffer.byteLength(secret) < 32 ||
+        typeof timestamp !== 'string' || !/^\d{10}$/.test(timestamp) ||
+        Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > 300 ||
+        typeof signature !== 'string' || !/^v1=[0-9a-f]{64}$/.test(signature) ||
+        !(typeof rawBody === 'string' || rawBody instanceof Uint8Array)) {
+      throw invalid();
+    }
+    const bytes = Buffer.from(rawBody);
+    const expected = createHmac('sha256', secret).update(timestamp + '.').update(bytes).digest();
+    if (!timingSafeEqual(expected, Buffer.from(signature.slice(3), 'hex'))) throw invalid();
+    const event = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    if (event?.version !== 1 || !uuid(event.id) || !utcDate(event.created_at) ||
+        !['session.started', 'game.completed', 'activity.completed'].includes(event.type) ||
+        !count(event.assignment_id) || event.assignment_id < 1 || !validSession(event.session)) {
+      throw invalid();
+    }
+    return event;
+  } catch {
+    // JSON syntax errors and malformed requests can contain private learner data.
+    throw invalid();
+  }
 }
 
 export class PartnerApiError extends Error {
@@ -101,6 +164,34 @@ export function createPartnerClient({ environment, clientId, clientSecret }) {
         throw new PartnerApiError();
       }
       return { join_url: link };
+    },
+
+    async getAssignmentSessions(assignmentId, options = {}) {
+      // A misspelled or unresolved learner filter must never request every learner.
+      if (!options || typeof options !== 'object' || Array.isArray(options) ||
+          Object.keys(options).some(key => !['applicationUserId', 'page', 'pageSize'].includes(key))) {
+        throw new TypeError('Use applicationUserId, page and pageSize for session options.');
+      }
+      const { applicationUserId, page = 1, pageSize = 20 } = options;
+      const query = new URLSearchParams();
+      if ('applicationUserId' in options) {
+        if (!nonempty(applicationUserId) || Array.from(applicationUserId).length > 255) {
+          throw new TypeError('Supply an application user ID of 1 to 255 characters.');
+        }
+        query.set('application_user_id', applicationUserId);
+      }
+      if (integer(assignmentId) > 2147483647 || integer(page) > 2147483647 || integer(pageSize) > 100) {
+        throw new TypeError('Use assignment IDs and pages up to 2147483647 and a pageSize up to 100.');
+      }
+      query.set('page', String(page));
+      query.set('page_size', String(pageSize));
+      const data = await call(`/assignments/${assignmentId}/sessions?${query}`);
+      if (!Array.isArray(data?.entries) || data.page !== page || data.page_size !== pageSize ||
+          !count(data.total_entries) || !count(data.total_pages) ||
+          !data.entries.every(row => validSession(row, applicationUserId))) {
+        throw new PartnerApiError();
+      }
+      return data;
     },
 
     async getAssignmentReport(assignmentId, { page = 1, pageSize = 20 } = {}) {

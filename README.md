@@ -20,11 +20,11 @@ Create test accounts and generate teacher login links. Build standard, content, 
 
 ### Server SDK
 
-The [Node.js client](public/partner-api-node/v1/README.md) handles OAuth client credentials, application identity, web joins and assignment results. Compare its operations with the [production OpenAPI schema](https://api.legendsoflearning.com/api/v3/docs/openapi).
+Use the [Node.js client](public/partner-api-node/v1/README.md) for OAuth client credentials, application identity, web joins and assignment reports. Version 1.1.0 adds [session monitoring](docs/api-documentation.md#assignment-sessions) so your server can read active playtime without installing the browser SDK.
 
 ### Player SDK v1
 
-Follow the [embedded game quickstart](docs/api-documentation.md#player-sdk-v1) to launch a single mini-game in an iframe. Copy the [browser module](public/partner-sdk/v1/index.mjs) and [TypeScript declarations](public/partner-sdk/v1/index.d.mts) together. Check that the test app receives v1 events.
+To display updates next to a game, follow the [embedded game quickstart](docs/api-documentation.md#player-sdk-v1) to launch a single mini-game in an iframe. Copy the [browser module](public/partner-sdk/v1/index.mjs) and [TypeScript declarations](public/partner-sdk/v1/index.d.mts) together. Check that the test app receives v1 events.
 
 ### Maintained partner guide
 

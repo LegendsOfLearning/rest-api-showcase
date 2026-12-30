@@ -19,7 +19,12 @@ for (const host of ['api.smartlittlecookies.com', 'api.legendsoflearning.com']) 
   const join = operation('/assignments/{id}/joins', 'post', 201, 'AssignmentJoinResponse');
   assert.equal(join.requestBody.content['application/json'].schema.$ref, '#/components/schemas/AssignmentJoinRequest');
   operation('/assignments/{id}', 'get', 200, 'AssignmentDetailResponse');
+  const sessions = operation('/assignments/{id}/sessions', 'get', 200, 'AssignmentSessionsResponse');
+  const filters = Object.fromEntries(sessions.parameters.map(p => [p.name, p.schema]));
+  assert.equal(filters.application_user_id.maxLength, 255);
+  assert.equal(filters.page_size.maximum, 100);
   const expected = {
+    AssignmentSessionsResponse: {entries:'array',page:'integer',page_size:'integer',total_entries:'integer',total_pages:'integer'},
     OAuth2TokenResponse: {access_token:'string',token_type:'string',expires_in:'integer'},
     ApplicationMeResponse: {id:'integer'},
     AssignmentJoinRequest: {application_user_id:'string',target:'string'},
@@ -31,5 +36,5 @@ for (const host of ['api.smartlittlecookies.com', 'api.legendsoflearning.com']) 
       assert.equal(components.schemas[name].properties[key]?.type, type, name + '.' + key);
     }
   }
-  console.log(host, 'matches all four SDK operations');
+  console.log(host, 'matches all five SDK operations');
 }

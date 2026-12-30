@@ -2250,9 +2250,9 @@ export function AssignmentLauncher({ initialType = "standard" }: { initialType?:
             </span>
           </div>
           {assignmentType === "content" && joinTarget === "web" && (
-            <a href="/docs#player-sdk-v1" target="_blank" rel="noopener noreferrer"
+            <a href="/docs#assignment-sessions" target="_blank" rel="noopener noreferrer"
               className="inline-block text-sm font-semibold text-primary underline">
-              Track a mini-game with Player SDK v1 ↗
+              Track game sessions ↗
             </a>
           )}
           <div className="divide-y divide-border/60 space-y-0">

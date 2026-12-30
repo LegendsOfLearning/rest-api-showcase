@@ -35,6 +35,48 @@ const { join_url } = await api.createJoin(assignmentId, applicationUserId);
 
 Return `join_url` only to that learner. Set `Cache-Control: private, no-store` and exclude the URL from logs and analytics.
 
+## Monitor a web game from your server
+
+Use `getAssignmentSessions` in Node SDK 1.1.0 with the `assignments:read` scope. It calls `GET /v3/assignments/{id}/sessions`. See [OpenAPI](https://api.legendsoflearning.com/api/v3/docs/openapi) for the response schema.
+
+Use the signed-in learner’s server-side mapping for `applicationUserId`. Leaving it out requests sessions for the whole assignment. Keep those results private.
+
+```js
+const page = await api.getAssignmentSessions(assignmentId, {
+  applicationUserId,
+  page: 1,
+  pageSize: 20,
+});
+
+const sessions = page.entries.map(row => ({
+  id: row.session_id,
+  status: row.stale ? 'unknown' : row.status,
+  secondsPlayed: Math.floor(row.gameplay_ms / 1000),
+  progress: row.progress,
+}));
+```
+
+Follow `total_pages` for additional pages. Each session stays visible for 24 hours after its latest update. An empty page gives no evidence about current activity.
+
+Keep the latest `sequence` per `session_id`. Refresh `stale` and `status` even when the sequence stays the same. If updates stop for more than 35 seconds before completion, the server marks the session stale. Show “Status unavailable” and keep the last totals.
+
+`active_ms` includes assessments. `gameplay_ms` measures active time in the game phase, including loading. Both are cumulative, so replace previous totals on each read. A game can finish before the post-assessment. Use `activity_completed` to check the whole activity. Use the optional browser SDK only if you want updates alongside the iframe.
+
+## Receive session webhooks
+
+Request [webhook setup](https://console.legendsoflearning.com/docs/partner-rest-api#session-webhooks) for each OAuth app. Use a separate signing secret of at least 32 bytes. Protect it as you would your client secret.
+
+```js
+import { verifySessionWebhook } from './index.mjs';
+
+const rawBody = new Uint8Array(await request.arrayBuffer());
+const event = verifySessionWebhook(rawBody, request.headers, signingSecret);
+```
+
+Pass the exact request body before JSON parsing. The helper checks the timestamp within five minutes, compares the signature and validates the event. Reject the request if the helper throws. Record each verified event once by `event.id` and return a 2xx response, including for duplicates. A failed write should return an error so delivery can retry.
+
+`event.type` is `session.started`, `game.completed` or `activity.completed`. The event includes `assignment_id`, `created_at` and the session snapshot at the transition. Delivery order can vary. Reconcile with `getAssignmentSessions` before showing current status.
+
 ## Read results
 
 ```js
